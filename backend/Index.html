@@ -493,6 +493,28 @@ const SHOPS = {
 const EMOJIS = ['🛒', '🏪', '🍎', '🥦', '🐟', '🥩', '🥖', '🧀', '🥚', '🍷', '💊', '🧴', '🐶', '🌿'];
 const isEmoji = l => !!l && !BRANDS[l] && /[^\x00-\x7F]/.test(l);
 const V = window.CestaVoz;
+/* ---------- aprender poco a poco (web propia): cada día se desbloquea una función ---------- */
+const MANUAL = 'https://antuanet71.github.io/cesta/manual/';
+const AUTOR = { nombre: 'Toño', web: 'https://acercate.pro/' };
+const LEVELS = [
+  { k: 'base', t: 'Lo básico', d: 'Toca un producto del catálogo para apuntarlo (cada toque suma uno). En la Lista, toca lo que metes en el carro y sale tachado.', m: 'apuntar' },
+  { k: 'pop', t: 'Para quién, en qué súper y cuántos', d: 'Mantén pulsado un producto (o tócalo dos veces) y elige persona, súper y cantidad. Cesta lo recuerda para la próxima vez.', m: 'ventanita' },
+  { k: 'desmarcar', t: 'Quitar marcas', d: 'Dos toques sobre un producto marcado lo desmarca. «✕ desmarcar» limpia una categoría y «✕ Todo» todo el catálogo.', m: 'desmarcar' },
+  { k: 'compra', t: 'En el súper, más rápido', d: 'En la Lista: «✓ Comprado» tacha todo un súper, «✓ Todo comprado» la lista entera y «🧹 Vaciar» quita lo tachado.', m: 'super' },
+  { k: 'ordenar', t: 'Ordenar los súpers', d: 'En la Lista, ▲ ▼ ordenan los súpers según tu ruta. Mantén pulsado un producto y arrástralo a otro súper.', m: 'ordenar' },
+  { k: 'dictar', t: 'Dictar la lista', d: 'Toca «🎤 Dictar» y di lo que falta: «leche, dos ajos en Mercadona, papel higiénico…». Para terminar di «listo» o toca el botón.', m: 'dictar' },
+  { k: 'tiendas', t: 'Personas, súpers y tiendas', d: 'En Ajustes ya puedes añadir personas y súpers o tiendas (frutería, farmacia…), cambiarles el color o quitarlos.', m: 'ajustes' },
+  { k: 'organizar', t: 'Organizar el catálogo', d: 'Ajustes › Organizar: cambia nombres, mueve productos de categoría, crea categorías y ordénalas a tu manera.', m: 'organizar' }
+];
+function learnLevel() {
+  if (!SRV || LS.get('todo', false)) return LEVELS.length - 1;
+  let d = LS.get('desde', 0);
+  if (!d) { d = startOfToday(); LS.set('desde', d); }
+  return Math.min(LEVELS.length - 1, Math.max(0, Math.round((startOfToday() - d) / 86400000)));
+}
+// Quien ya usaba la app antes de esta versión no tiene que esperar: lo tiene todo
+if (SRV && !LS.get('desde', 0) && LS.get('token', '')) LS.set('todo', true);
+const can = k => LEVELS.findIndex(x => x.k === k) <= learnLevel();
 /* Dentro de Google el micrófono está bloqueado: se dicta en esta página y vuelve a la app con el texto */
 const VOZ_URL = SRV ? 'voz.html' : 'https://antuanet71.github.io/cesta/voz.html';
 const VOZ_V = 8; // sube al cambiar voz.html, para que el móvil no use la copia vieja
@@ -783,6 +805,7 @@ function adopt(state) {
   S.pending.forEach(p => applyOp(st, p.op, S.user && S.user.email));
   S.fam = st; LS.set('fam', st);
   if (vozBack) setTimeout(openVozBack, 0);
+  if (SRV) setTimeout(checkLearn, 400);
 }
 async function refresh() {
   if (S.inflight) return;
@@ -887,6 +910,7 @@ function vWelcome() {
     </div>
     <p style="font-size:14px">¿Ya tiene tu familia una lista? Pide que te envíen el enlace de invitación (Ajustes › Invitar) y ábrelo en este móvil.</p>
     <a class="btn ghost" href="https://antuanet71.github.io/cesta/manual/" target="_blank" rel="noopener" style="align-self:flex-start;text-decoration:none">📖 Ver cómo funciona</a>
+    <p style="font-size:13px">Hecha por <a href="${AUTOR.web}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${AUTOR.nombre}</a> · ${AUTOR.web.replace(/^https:\/\/|\/$/g, '')}</p>
   </div>`;
 }
 function inviteUrl() { return location.origin + location.pathname + '?f=' + (LS.get('token', '') || '') + '#k=' + (LS.get('key', '') || ''); }
@@ -921,10 +945,10 @@ function brickCatalog(p) {
 }
 function vCatalog() {
   const f = F();
-  let h = `<div class="top"><span class="fam-btn"><span class="fam-name">${esc(f.nombre)}</span>${DEMO ? '<span class="demo-tag">PRUEBA</span>' : ''}</span>${S.editCat ? '<button class="btn pri" data-act="editDone">Terminar</button>' : `<span class="count">${syncDot()}${listCount()} en la lista${listCount() ? '<button class="mic clr" data-act="clearMarks" aria-label="Desmarcar todo">✕ Todo</button>' : ''}${vozBtn('lista', '🎤 Dictar', '')}</span>`}</div>${S.editCat ? `<div class="tools">${vozBtn('productos', '🎤 Dictar productos nuevos', 'margin:0')}<button class="mic" style="margin:0" data-act="clasificar">Clasificar en categorías</button></div><p class="hint" style="margin:0 0 12px;text-align:left">Toca un producto o el nombre de una categoría (✎) para cambiarle el nombre. Arrastra un producto a otra categoría para moverlo. Toca ✕ para quitarlo. Ordena las categorías con ▲ ▼.</p>` : ''}<div class="frames">`;
+  let h = `<div class="top"><span class="fam-btn"><span class="fam-name">${esc(f.nombre)}</span>${DEMO ? '<span class="demo-tag">PRUEBA</span>' : ''}</span>${S.editCat ? '<button class="btn pri" data-act="editDone">Terminar</button>' : `<span class="count">${syncDot()}${listCount()} en la lista${listCount() && can('desmarcar') ? '<button class="mic clr" data-act="clearMarks" aria-label="Desmarcar todo">✕ Todo</button>' : ''}${can('dictar') ? vozBtn('lista', '🎤 Dictar', '') : ''}</span>`}</div>${S.editCat ? `<div class="tools">${vozBtn('productos', '🎤 Dictar productos nuevos', 'margin:0')}<button class="mic" style="margin:0" data-act="clasificar">Clasificar en categorías</button></div><p class="hint" style="margin:0 0 12px;text-align:left">Toca un producto o el nombre de una categoría (✎) para cambiarle el nombre. Arrastra un producto a otra categoría para moverlo. Toca ✕ para quitarlo. Ordena las categorías con ▲ ▼.</p>` : ''}<div class="frames">`;
   act(f.categorias.map(c => Object.assign({ activo: true }, c))).forEach(c => {
     const ps = act(f.productos).filter(p => p.categoriaId === c.id);
-    h += `<div class="frame cat" data-cat="${c.id}" style="--c:${c.color}"><span class="frame-t">${S.editCat ? `<button class="mv" style="padding:0" data-act="clasRename" data-k="categorias" data-id="${c.id}">${esc(c.nombre)} ✎</button>` : esc(c.nombre)}</span>${S.editCat ? `<span class="frame-r"><button class="mv" data-act="catMove" data-id="${c.id}" data-v="-1" aria-label="Subir">▲</button><button class="mv" data-act="catMove" data-id="${c.id}" data-v="1" aria-label="Bajar">▼</button></span>` : ps.some(p => inList(p.id)) ? `<span class="frame-r"><button class="mv" data-act="clearMarks" data-id="${c.id}" aria-label="Desmarcar ${esc(c.nombre)}">✕ desmarcar</button></span>` : ''}<div class="bricks">${ps.map(brickCatalog).join('')}<button class="b dash" data-act="newProduct" data-cat="${c.id}">Nuevo</button></div></div>`;
+    h += `<div class="frame cat" data-cat="${c.id}" style="--c:${c.color}"><span class="frame-t">${S.editCat ? `<button class="mv" style="padding:0" data-act="clasRename" data-k="categorias" data-id="${c.id}">${esc(c.nombre)} ✎</button>` : esc(c.nombre)}</span>${S.editCat ? `<span class="frame-r"><button class="mv" data-act="catMove" data-id="${c.id}" data-v="-1" aria-label="Subir">▲</button><button class="mv" data-act="catMove" data-id="${c.id}" data-v="1" aria-label="Bajar">▼</button></span>` : ps.some(p => inList(p.id)) && can('desmarcar') ? `<span class="frame-r"><button class="mv" data-act="clearMarks" data-id="${c.id}" aria-label="Desmarcar ${esc(c.nombre)}">✕ desmarcar</button></span>` : ''}<div class="bricks">${ps.map(brickCatalog).join('')}<button class="b dash" data-act="newProduct" data-cat="${c.id}">Nuevo</button></div></div>`;
   });
   if (S.editCat) h += `<button class="b dash" data-act="newCategory" style="align-self:flex-start;font-size:calc(15px*var(--k))">+ Nueva categoría</button>`;
   return h + '</div><div style="height:12px"></div>';
@@ -933,7 +957,7 @@ function vList() {
   const f = F(); const t0 = startOfToday();
   const rows = f.lista.filter(r => (!r.comprado || Number(r.comprado) >= t0) && f.productos.some(p => p.id === r.productoId && p.activo !== false));
   const nBought = rows.filter(r => r.comprado).length;
-  let h = `<div class="top"><span class="fam-name">Lista de la compra</span><span class="count">${syncDot()}${listCount()} por comprar${listCount() ? '<button class="mic" data-act="buyAll">✓ Todo comprado</button>' : nBought ? '<button class="mic" data-act="emptyBought">🧹 Vaciar lista</button>' : ''}</span></div><div class="frames">`;
+  let h = `<div class="top"><span class="fam-name">Lista de la compra</span><span class="count">${syncDot()}${listCount()} por comprar${!can('compra') ? '' : listCount() ? '<button class="mic" data-act="buyAll">✓ Todo comprado</button>' : nBought ? '<button class="mic" data-act="emptyBought">🧹 Vaciar lista</button>' : ''}</span></div><div class="frames">`;
   let any = false;
   const shown = supers().filter(s => rows.some(r => (superById(r.superId) || {}).id === s.id));
   supers().forEach(s => {
@@ -941,16 +965,30 @@ function vList() {
       .sort((a, b) => (a.comprado ? 1 : 0) - (b.comprado ? 1 : 0));
     if (!mine.length) return; any = true;
     const k = shown.indexOf(s), pend = mine.filter(r => !r.comprado).length;
-    h += `<div class="frame sup" data-super="${s.id}" style="--c:${s.color}"><span class="frame-t">${logoImg(s, '')}${esc(s.nombre)}</span>${pend ? `<span class="frame-c"><button class="mv" data-act="buyAll" data-id="${s.id}">✓ Comprado</button></span>` : ''}${shown.length > 1 ? `<span class="frame-r">${k > 0 ? `<button class="mv" data-act="superMove" data-id="${s.id}" data-o="${shown[k - 1] && shown[k - 1].id}" aria-label="Subir">▲</button>` : '<button class="mv" style="visibility:hidden" tabindex="-1">▲</button>'}${k < shown.length - 1 ? `<button class="mv" data-act="superMove" data-id="${s.id}" data-o="${shown[k + 1] && shown[k + 1].id}" aria-label="Bajar">▼</button>` : '<button class="mv" style="visibility:hidden" tabindex="-1">▼</button>'}</span>` : ''}<div class="bricks">` +
+    h += `<div class="frame sup" data-super="${s.id}" style="--c:${s.color}"><span class="frame-t">${logoImg(s, '')}${esc(s.nombre)}</span>${pend && can('compra') ? `<span class="frame-c"><button class="mv" data-act="buyAll" data-id="${s.id}">✓ Comprado</button></span>` : ''}${shown.length > 1 && can('ordenar') ? `<span class="frame-r">${k > 0 ? `<button class="mv" data-act="superMove" data-id="${s.id}" data-o="${shown[k - 1] && shown[k - 1].id}" aria-label="Subir">▲</button>` : '<button class="mv" style="visibility:hidden" tabindex="-1">▲</button>'}${k < shown.length - 1 ? `<button class="mv" data-act="superMove" data-id="${s.id}" data-o="${shown[k + 1] && shown[k + 1].id}" aria-label="Bajar">▼</button>` : '<button class="mv" style="visibility:hidden" tabindex="-1">▼</button>'}</span>` : ''}<div class="bricks">` +
       mine.map(r => {
         const p = f.productos.find(x => x.id === r.productoId), pe = personaById(r.personaId);
         return `<button class="b ${r.comprado ? 'done' : 'on'}" style="--s:${s.color};--t:${ink(s.color)}${pe ? ';--p:' + pe.color : ''}" data-buy="${r.productoId}">${pe ? '<span class="pd"></span>' : ''}${esc(p.nombre)}${Number(r.cantidad) > 1 ? `<span class="q">${r.cantidad}</span>` : ''}</button>`;
       }).join('') + `</div></div>`;
   });
   h += '</div>';
-  if (nBought && listCount()) h += `<div style="text-align:center;margin-top:12px"><button class="mic clr" style="margin:0" data-act="emptyBought">🧹 Vaciar comprados (${nBought})</button></div>`;
+  if (nBought && listCount() && can('compra')) h += `<div style="text-align:center;margin-top:12px"><button class="mic clr" style="margin:0" data-act="emptyBought">🧹 Vaciar comprados (${nBought})</button></div>`;
   h += any ? '<p class="hint">Toca lo que metes en el carro: sale tachado y vuelve al catálogo. Mantén pulsado para cambiarlo de súper, de persona o de cantidad, o mantén pulsado y arrástralo a otro súper.</p>' : '<div class="empty">La lista está vacía.<br>Toca productos en el catálogo.</div>';
   return h;
+}
+function vLearn() {
+  if (!SRV) return '';
+  const n = learnLevel(), last = LEVELS.length - 1;
+  if (n >= last) return '';
+  return `<div class="frame" style="--c:#D4A20B"><span class="frame-t">Aprender Cesta</span>
+    <p style="margin:0 0 8px">Día ${n + 1} de ${last + 1}. Cada día se abre una función nueva. Mañana: <b>${LEVELS[n + 1].t}</b>.</p>
+    <div class="bricks"><button class="b" data-act="learnShow">Ver la de hoy</button><a class="b" href="${MANUAL}" target="_blank" rel="noopener">📖 Manual</a><button class="b" data-act="learnAll">${S.learnAllAsk ? '¿Seguro? Toca otra vez' : 'Ya sé usarla: abrir todo'}</button></div></div>`;
+}
+// Al abrir la app, si hoy se ha desbloqueado algo, se cuenta
+function checkLearn() {
+  if (!SRV || !S.fam || S.sheet || S.welcome) return;
+  const n = learnLevel();
+  if (LS.get('visto', -1) < n && !LS.get('todo', false)) { S.sheet = { type: 'learn', n }; renderOverlay(); }
 }
 function vSettings() {
   const f = F();
@@ -967,16 +1005,18 @@ function vSettings() {
       Object.keys(SHOPS).filter(k => !supers().some(s => V.key(s.nombre) === V.key(SHOPS[k].n))).map(k => `<button class="b" data-act="addShop" data-v="${k}"><span class="emo">${SHOPS[k].e}</span>${SHOPS[k].n}</button>`).join('');
   }
   return `<div class="top"><span class="fam-name">Ajustes</span><span class="count">${syncDot()}${DEMO ? 'modo prueba' : esc(S.user && S.user.nombre)}</span></div><div class="frames">
-    <div class="frame" style="--c:#7A5BD6"><span class="frame-t">Personas</span><div class="bricks">${ps}${adder('personas', 'Nombre')}</div></div>
-    <div class="frame" style="--c:#1E8E57"><span class="frame-t">Supermercados y tiendas</span><div class="bricks">${ss}${brandBricks}${adder('supers', 'Otro súper')}</div></div>
-    <div class="frame" style="--c:#C94848"><span class="frame-t">Catálogo</span><div class="bricks"><button class="b" data-act="editCat">Organizar: mover, quitar y añadir categorías</button></div></div>
+    ${vLearn()}
+    ${can('tiendas') ? `<div class="frame" style="--c:#7A5BD6"><span class="frame-t">Personas</span><div class="bricks">${ps}${adder('personas', 'Nombre')}</div></div>
+    <div class="frame" style="--c:#1E8E57"><span class="frame-t">Supermercados y tiendas</span><div class="bricks">${ss}${brandBricks}${adder('supers', 'Otro súper')}</div></div>` : ''}
+    ${can('organizar') ? `<div class="frame" style="--c:#C94848"><span class="frame-t">Catálogo</span><div class="bricks"><button class="b" data-act="editCat">Organizar: mover, quitar y añadir categorías</button></div></div>` : ''}
     <div class="frame" style="--c:#3D6FC2"><span class="frame-t">Aspecto</span><div class="bricks">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([t, l]) => `<button class="b${LS.get('theme', 'auto') === t ? ' on' : ''}" style="--s:#3D6FC2" data-act="theme" data-v="${t}">${l}</button>`).join('')}</div><div class="bricks" style="margin-top:6px">${[[false, 'Colores sólidos'], [true, 'Colores suaves']].map(([v, l]) => `<button class="b${!!LS.get('soft', false) === v ? ' on' : ''}" style="--s:#3D6FC2" data-act="soft" data-v="${v ? 1 : ''}">${l}</button>`).join('')}</div></div>
     <div class="frame" style="--c:#C48A1C"><span class="frame-t">Tamaño</span><div class="bricks">${SIZES.map((k, i) => `<button class="b${Number(LS.get('k', 1.25)) === k ? ' on' : ''}" style="--s:#C48A1C;font-size:${Math.round(13 * k)}px;padding:${Math.round(6 * k)}px ${Math.round(10 * k)}px" data-act="size" data-v="${k}">${['A', 'A', 'A', 'A'][i]}</button>`).join('')}</div></div>
     <div class="frame" style="--c:var(--accent)"><span class="frame-t">Familia</span><div class="bricks">
-      ${SRV ? `<button class="b on" style="--s:var(--accent)" data-act="invite">📨 Invitar a alguien</button><button class="b" data-act="whoami">Soy: ${esc(LS.get('yo', '') || '¿?')}</button><button class="b" data-act="famRename">✎ Nombre: ${esc(f.nombre)}</button><a class="b" href="https://antuanet71.github.io/cesta/manual/" target="_blank" rel="noopener">📖 Manual</a>${f.plantilla === 'mia' ? '<button class="b on" style="--s:var(--accent)" data-act="plantilla" data-v="">✓ Las familias nuevas empiezan con esta lista</button>' : f.plantilla === 'ninguna' ? '<button class="b" data-act="plantilla" data-v="1">Que las familias nuevas empiecen con esta lista</button>' : ''}<button class="b" data-act="leave">${S.leaving ? '¿Seguro? Toca otra vez' : 'Salir de esta lista en este móvil'}</button>`
+      ${SRV ? `<button class="b on" style="--s:var(--accent)" data-act="invite">📨 Invitar a alguien</button><button class="b" data-act="whoami">Soy: ${esc(LS.get('yo', '') || '¿?')}</button><button class="b" data-act="famRename">✎ Nombre: ${esc(f.nombre)}</button><a class="b" href="https://antuanet71.github.io/cesta/manual/" target="_blank" rel="noopener">📖 Manual</a>${f.plantilla === 'mia' ? '<button class="b on" style="--s:var(--accent)" data-act="plantilla" data-v="">✓ Las familias nuevas empiezan con esta lista (toca para quitarlo)</button>' : ''}<button class="b" data-act="leave">${S.leaving ? '¿Seguro? Toca otra vez' : 'Salir de esta lista en este móvil'}</button>`
         : f.hojaUrl ? `<a class="b" href="${esc(f.hojaUrl)}" target="_blank" rel="noopener">Abrir la hoja de cálculo</a><button class="b" data-act="toWeb">🌐 Llevar esta lista a mi web</button>` : '<span class="b">En modo prueba no hay hoja</span>'}
       </div></div>
-  </div><p class="hint">Toca una persona, un súper o una tienda para cambiar su color, renombrarlo o quitarlo (✕ Quitar). Con + Nuevo añades más. ${SRV ? 'Para que alguien de tu familia entre, toca «Invitar a alguien» y mándale el enlace. Quien tenga el enlace puede ver y cambiar la lista, así que pásalo solo a los tuyos.' : 'Para que alguien más entre, añade su Gmail en la pestaña Config de la hoja.'}</p>`;
+    ${SRV ? `<p class="hint" style="margin:4px 0 0">Cesta · hecha por <a href="${AUTOR.web}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${AUTOR.nombre}</a> · <a href="${AUTOR.web}" target="_blank" rel="noopener" style="color:inherit">${AUTOR.web.replace(/^https:\/\/|\/$/g, '')}</a></p>` : ''}
+  </div><p class="hint">${can('tiendas') ? 'Toca una persona, un súper o una tienda para cambiar su color, renombrarlo o quitarlo (✕ Quitar). Con + Nuevo añades más. ' : ''}${SRV ? 'Para que alguien de tu familia entre, toca «Invitar a alguien» y mándale el enlace. Quien tenga el enlace puede ver y cambiar la lista, así que pásalo solo a los tuyos.' : 'Para que alguien más entre, añade su Gmail en la pestaña Config de la hoja.'}</p>`;
 }
 function vNav() {
   const n = listCount();
@@ -1040,6 +1080,11 @@ function vOverlay() {
     h += `<div class="scrim" data-act="closeSheet"><div class="sheet" data-stop="1"><h3>Llevar esta lista a tu web</h3>
       <p class="hint" style="text-align:left;margin:0 0 10px">Escribe la dirección de la Cesta de tu web. Se abrirá allí con tu catálogo, tus categorías, súpers, personas y lo apuntado.</p>
       <div class="row"><input class="in" id="webIn" value="${esc(LS.get('web', ''))}" placeholder="tudominio.es/apps/cesta" autocomplete="off" inputmode="url"><button class="btn pri" data-act="toWebGo">Llevar</button></div></div></div>`;
+  } else if (S.sheet && S.sheet.type === 'learn') {
+    const L = LEVELS[S.sheet.n];
+    h += `<div class="scrim" data-act="learnOk"><div class="sheet" data-stop="1"><h3>${S.sheet.n ? '🎁 Nuevo hoy: ' : ''}${esc(L.t)}</h3>
+      <p style="margin:0 0 14px;line-height:1.45">${esc(L.d)}</p>
+      <div class="row"><a class="btn ghost" href="${MANUAL}#${L.m}" target="_blank" rel="noopener" style="text-decoration:none">▶ Ver vídeo</a><span style="flex:1"></span><button class="btn pri" data-act="learnOk">Entendido</button></div></div></div>`;
   } else if (S.sheet && S.sheet.type === 'famRename') {
     h += `<div class="scrim" data-act="closeSheet"><div class="sheet" data-stop="1"><h3>Nombre de la lista</h3>
       <div class="row"><input class="in" id="famIn" value="${esc(f.nombre)}" enterkeyhint="done"><button class="btn pri" data-act="famSave">Guardar</button></div></div></div>`;
@@ -1297,7 +1342,8 @@ document.addEventListener('pointerdown', e => {
     clearTimeout(tapT); tapT = null;
     // En la Lista: al mantener pulsado el producto se "levanta"; si lo sueltas sin moverlo
     // se abre persona/súper/cantidad, y si lo arrastras puedes llevarlo a otro súper
-    if (b.dataset.buy) { b.classList.add('lift'); drag = { pid: bid, el: b, x0, y0, started: false, id: pid0, list: true }; }
+    if (!can('pop')) { lpFired = false; return; }
+    if (b.dataset.buy && can('ordenar')) { b.classList.add('lift'); drag = { pid: bid, el: b, x0, y0, started: false, id: pid0, list: true }; }
     else openItemPop(p);
     try { navigator.vibrate && navigator.vibrate(15); } catch (_) {}
   }, 450);
@@ -1323,8 +1369,9 @@ document.addEventListener('click', e => {
     // En Organizar, tocar un producto (sin arrastrarlo) permite cambiarle el nombre
     if (S.editCat) { S.sheet = { type: 'rename', k: 'productos', id: p.id, nombre: p.nombre }; renderOverlay(); return; }
     // Doble toque: si ya estaba marcado, lo desmarca; si no, abre persona/súper/cantidad
-    if (tapT && tapId === p.id) { clearTimeout(tapT); tapT = null; if (inList(p.id)) { doOp({ op: 'removeItem', productoId: p.id }); toast(`${p.nombre} desmarcado`); } else openItemPop(p); return; }
-    clearTimeout(tapT); tapId = p.id;
+    if (tapT && tapId === p.id && (inList(p.id) ? can('desmarcar') : can('pop'))) { clearTimeout(tapT); tapT = null; if (inList(p.id)) { doOp({ op: 'removeItem', productoId: p.id }); toast(`${p.nombre} desmarcado`); } else openItemPop(p); return; }
+    if (tapT) { clearTimeout(tapT); tapT = null; const q = f.productos.find(x => x.id === tapId); if (q) addOne(q); }
+    tapId = p.id;
     tapT = setTimeout(() => { tapT = null; addOne(p); }, 260);
     return;
   }
@@ -1371,6 +1418,11 @@ document.addEventListener('click', e => {
       return;
     }
     case 'invite': shareInvite(); break;
+    case 'learnOk': if (el.classList.contains('scrim') && e.target !== el) return; LS.set('visto', Math.max(LS.get('visto', -1), (S.sheet && S.sheet.n) || 0)); S.sheet = null; renderOverlay(); break;
+    case 'learnShow': S.sheet = { type: 'learn', n: learnLevel() }; renderOverlay(); break;
+    case 'learnAll':
+      if (!S.learnAllAsk) { S.learnAllAsk = true; render(true); setTimeout(() => { S.learnAllAsk = false; render(true); }, 4000); return; }
+      S.learnAllAsk = false; LS.set('todo', true); render(true); toast('Ya tienes todas las funciones'); break;
     case 'plantilla':
       srvApi('plantilla', v ? { value: 1, data: templateData() } : { value: 0 }).then(r => { S.plantilla = r.plantilla; S.tplPushed = !!v; S.fam.plantilla = r.plantilla; LS.set('fam', S.fam); render(true); toast(v ? 'Las familias nuevas empezarán con tu catálogo, categorías y súpers (sin lo apuntado)' : 'Las familias nuevas empezarán con la lista de ejemplo'); })
         .catch(e => toast(e.message));
