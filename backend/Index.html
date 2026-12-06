@@ -449,7 +449,9 @@ window.CestaVoz = { parse, match, classify, findByName, key, strip, splitRun, ma
 
 const GAS = !!(window.google && google.script && google.script.run);
 // En tu propia web (p. ej. Dondominio): index.html define window.CESTA_API = 'api.php'
-const SRV = !GAS && !!window.CESTA_API;
+// (y aunque falte esa línea: fuera de GitHub Pages y del ordenador de pruebas, se usa api.php de la misma carpeta)
+const SRV = !GAS && (!!window.CESTA_API || (/^https:$/.test(location.protocol) && !/(^|\.)github\.io$/.test(location.hostname)));
+if (SRV && !window.CESTA_API) window.CESTA_API = 'api.php';
 const DEMO = !GAS && !SRV;
 
 /* ---------- utilidades ---------- */
