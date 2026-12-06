@@ -16,7 +16,19 @@ for f in os.listdir(os.path.join(here, 'logos')):
 shutil.copy(os.path.join(here, 'server', 'api.php'), cesta)
 shutil.copy(os.path.join(here, 'server', 'portal.html'), os.path.join(apps, 'index.html'))
 idx = open(os.path.join(here, 'index.html'), encoding='utf-8').read()
+import hashlib
+ver = hashlib.sha1(b''.join(open(os.path.join(here, f), 'rb').read() for f in ['app.js', 'voz.js', 'style.css', 'voz.html', 'sw.js', 'server/api.php'])).hexdigest()[:8]
 idx = idx.replace('<script src="voz.js"></script>', '<script>window.CESTA_API = \'api.php\';</script>\n<script src="voz.js"></script>')
+# ?v=… en cada archivo: el móvil siempre coge la versión nueva aunque guarde copias viejas
+for f in ['app.js', 'voz.js', 'style.css']:
+    idx = idx.replace('"%s"' % f, '"%s?v=%s"' % (f, ver))
+vz = open(os.path.join(cesta, 'voz.html'), encoding='utf-8').read()
+import re
+vz = re.sub(r'voz\.js\?v=[^"]*', 'voz.js?v=' + ver, vz)
+open(os.path.join(cesta, 'voz.html'), 'w', encoding='utf-8').write(vz)
+sw = open(os.path.join(cesta, 'sw.js'), encoding='utf-8').read().replace("'cesta-v5'", "'cesta-" + ver + "'")
+open(os.path.join(cesta, 'sw.js'), 'w', encoding='utf-8').write(sw)
+
 open(os.path.join(cesta, 'index.html'), 'w', encoding='utf-8').write(idx)
 # La carpeta de datos no se puede ver desde fuera
 open(os.path.join(cesta, 'datos', '.htaccess'), 'w').write('<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n')

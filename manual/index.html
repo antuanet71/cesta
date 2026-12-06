@@ -135,26 +135,25 @@ html{scroll-behavior:smooth}
 <!-- 1. Primeros pasos -->
 <section class="frame" id="empezar" style="--c:var(--accent)">
   <span class="ft">Primeros pasos</span>
-  <h2>Abrir Cesta y tenerla como una app</h2>
+  <h2>Entrar en Cesta y tenerla como una app</h2>
   <div style="display:grid;gap:14px">
-    <p>Cada familia tiene su propia Cesta: una hoja de cálculo de Google que es solo vuestra. Nadie de fuera ve vuestra lista, ni siquiera quien os la ha pasado.</p>
+    <p>Cada familia tiene su propia lista. Solo entra quien tiene el enlace de vuestra familia, y ninguna familia ve las listas de las demás. No hace falta cuenta ni contraseña.</p>
+    <h3>Si os la han pasado: abrir el enlace</h3>
     <ol class="steps">
-      <li><span>Abre en el móvil el <b>enlace de vuestra Cesta</b> (os lo pasa quien la ha montado). Entra con el <b>Gmail</b> que esa persona ha apuntado.</span></li>
-      <li><span>La primera vez Google enseña un aviso de permisos. Más abajo te explicamos qué es y qué pulsar.</span></li>
-      <li><span>Ponla en la pantalla de inicio para abrirla como una app:<br>
-        <b>Android:</b> menú <span class="pill">⋮</span> de Chrome › <span class="pill">Añadir a pantalla de inicio</span>.<br>
+      <li><span>Abre en el móvil el <b>enlace de invitación</b> que te han mandado (por WhatsApp, por ejemplo).</span></li>
+      <li><span>Cesta te pregunta <span class="screen-txt">¿Quién eres?</span>. Toca tu nombre o escríbelo. Así se sabe quién apunta o compra cada cosa.</span></li>
+    </ol>
+    <h3>Si sois los primeros: crear vuestra lista</h3>
+    <ol class="steps">
+      <li><span>Abre Cesta, escribe el nombre de la lista (por ejemplo, <i>Casa</i>) y tu nombre, y pulsa <span class="pill">Crear nuestra lista</span>. Empieza ya con un catálogo de productos y súpers para que no partas de cero.</span></li>
+      <li><span>Para que entre el resto de la familia: <span class="pill">Ajustes</span> › <span class="pill">📨 Invitar a alguien</span> y mándales el enlace.</span></li>
+    </ol>
+    <h3>Instalarla en el móvil</h3>
+    <ol class="steps">
+      <li><span><b>Android:</b> en Chrome, menú <span class="pill">⋮</span> › <span class="pill">Instalar aplicación</span> (o <span class="pill">Añadir a pantalla de inicio</span>).<br>
         <b>iPhone:</b> en Safari, <span class="pill">Compartir</span> › <span class="pill">Añadir a pantalla de inicio</span>.</span></li>
     </ol>
-    <div class="warn">
-      <h3>«Google no ha verificado esta aplicación»</h3>
-      <p>Sale una sola vez. Google lo dice de cualquier app casera que no ha pasado por su revisión. Cesta solo lee y escribe en <b>vuestra hoja</b>, no en el resto de tu cuenta.</p>
-      <p>Pulsa <span class="screen-txt">Configuración avanzada</span> y luego <span class="screen-txt">Ir a … (no seguro)</span>. Después, <span class="screen-txt">Permitir</span>.</p>
-    </div>
-    <div class="warn">
-      <h3>La franja de Google arriba</h3>
-      <p>Arriba verás una franja gris que dice que la aplicación la ha creado un usuario de Google Apps Script. Es normal: Google la pone siempre en estas apps y no se puede quitar. Puedes ignorarla.</p>
-    </div>
-    <div class="tip">Si tienes <b>varias cuentas de Google</b> en el móvil y te sale un error de acceso, abre el enlace en una pestaña de incógnito y entra solo con el Gmail que tiene permiso.</div>
+    <div class="tip">El enlace de invitación es la llave de vuestra lista: quien lo tenga puede verla y cambiarla. Pásalo solo a los tuyos.</div>
   </div>
 </section>
 
@@ -274,6 +273,7 @@ html{scroll-behavior:smooth}
         <li><span class="g">Toca uno</span><span>Cambias su color, lo renombras o lo quitas con <span class="pill">✕ Quitar</span>.</span></li>
         <li><span class="g">Aspecto</span><span>Claro u oscuro, y <b>Colores sólidos</b> o <b>Colores suaves</b> si los fuertes te cansan la vista.</span></li>
         <li><span class="g">Tamaño</span><span>Las cuatro <b>A</b> cambian el tamaño de la letra.</span></li>
+        <li><span class="g">Familia</span><span><span class="pill">📨 Invitar a alguien</span> manda el enlace de vuestra lista, <span class="pill">Soy: …</span> cambia quién eres en este móvil y <span class="pill">✎ Nombre</span> renombra la lista.</span></li>
       </ul>
     </div>
     <figure class="phone" style="margin:0"><video src="v/ajustes.mp4" poster="v/ajustes.jpg" muted loop playsinline preload="metadata" aria-label="Vídeo: añadir a Marcos y la Pescadería, cambiar el color de Pablo y pasar a colores suaves"></video></figure>
@@ -321,11 +321,13 @@ html{scroll-behavior:smooth}
   <h2>Preguntas rápidas</h2>
   <div>
     <details><summary>¿Los demás ven lo que apunto al momento?</summary><p>Sí. Cada móvil se actualiza solo cada pocos segundos. El puntito verde de arriba indica que está guardado.</p></details>
-    <details><summary>¿Quién puede entrar?</summary><p>Solo los Gmail apuntados en la pestaña <b>Config</b> de vuestra hoja. Para añadir a alguien, quien la gestiona escribe su Gmail ahí y usa el menú <b>Cesta › Dar acceso</b>.</p></details>
-    <details><summary>¿Otra familia puede ver nuestra lista?</summary><p>No. Cada familia tiene su propia copia de la hoja, con su propia dirección.</p></details>
+    <details><summary>¿Quién puede entrar?</summary><p>Quien tenga el enlace de invitación de vuestra familia. Lo encuentras en <b>Ajustes › Invitar a alguien</b>.</p></details>
+    <details><summary>¿Otra familia puede ver nuestra lista?</summary><p>No. Cada familia tiene su propio enlace y sus datos van aparte.</p></details>
+    <details><summary>Me he cambiado de móvil o he borrado los datos del navegador</summary><p>Pide a alguien de casa que te reenvíe el enlace desde <b>Ajustes › Invitar a alguien</b> y ábrelo. La lista está guardada en el servidor, no en el móvil.</p></details>
+    <details><summary>He elegido mal quién soy</summary><p><b>Ajustes › Soy: …</b> y toca tu nombre.</p></details>
     <details><summary>Apunté algo por error</summary><p>Doble toque en el producto del catálogo, o pulsa <b>Deshacer</b> en el aviso de abajo.</p></details>
     <details><summary>El dictado no me entiende</summary><p>Habla despacio y separa los productos con pausas o con «y». Si sigue fallando, usa el micrófono del teclado del móvil.</p></details>
-    <details><summary>Quiero montar una Cesta para mi familia</summary><p>Hace falta un ordenador y unos 10 minutos: copiar la hoja, apuntar vuestros Gmail y publicar la app. Las instrucciones están en <a href="https://github.com/antuanet71/cesta#readme" target="_blank" rel="noopener">la guía de puesta en marcha</a>.</p></details>
+    <details><summary>Quiero una Cesta para mi familia</summary><p>Abre Cesta en un móvil que no tenga ya una lista y pulsa <b>Crear nuestra lista</b>. Si ya estás en otra lista, en <b>Ajustes › Salir de esta lista en este móvil</b> vuelves a la pantalla de inicio (la otra lista no se borra).</p></details>
   </div>
 </section>
 
