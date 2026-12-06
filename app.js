@@ -79,7 +79,9 @@ function newFamilyState(id, nombre, persona) {
 
 /* ---------- cambios (el backend aplica los mismos) ---------- */
 function applyOp(st, op, email) {
-  const now = Date.now();
+  // En la web propia cada cambio lleva su hora y su autor, para que todos los móviles lleguen al mismo resultado
+  const now = op.t || Date.now();
+  if (op.por) email = op.por;
   const row = id => st.lista.find(r => r.productoId === id);
   switch (op.op) {
     case 'setItem': {
@@ -177,7 +179,7 @@ async function srvApi(action, payload) {
   let r;
   try {
     r = await fetch(window.CESTA_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
-      body: JSON.stringify(Object.assign({ action, token: LS.get('token', ''), quien: LS.get('yo', '') }, payload || {})) });
+      body: JSON.stringify(Object.assign({ action, token: LS.get('token', '') }, payload || {})) });
   } catch (_) { const e = new Error('Sin conexión'); e.code = ''; throw e; }
   let j = null; try { j = await r.json(); } catch (_) {}
   if (r.ok && j && !j.error) return j;
@@ -185,6 +187,114 @@ async function srvApi(action, payload) {
   e.code = j && j.kind === 'nofam' ? 'nofam' : r.status >= 500 && !j ? '' : 'error';
   throw e;
 }
+/* ---------- cifrado de extremo a extremo (web propia) ----------
+   La llave va en el enlace de invitación detrás de «#k=» y se guarda solo en el móvil.
+   El servidor recibe y guarda trozos cifrados: no puede leer las listas. */
+const b64u = {
+  enc(buf) { const a = new Uint8Array(buf); let x = ''; for (let i = 0; i < a.length; i += 0x8000) x += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(x).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+  dec(t) { t = String(t).replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '='; const b = atob(t), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+};
+let ckey = null, ckeyFor = '';
+const newKey = () => b64u.enc(crypto.getRandomValues(new Uint8Array(32)));
+async function getKey() {
+  const k = LS.get('key', '');
+  if (!k) { const e = new Error('Falta la llave'); e.code = 'nokey'; throw e; }
+  if (ckeyFor !== k) { ckey = await crypto.subtle.importKey('raw', b64u.dec(k), 'AES-GCM', false, ['encrypt', 'decrypt']); ckeyFor = k; }
+  return ckey;
+}
+async function seal(obj) {
+  const k = await getKey(), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify(obj))));
+  const o = new Uint8Array(12 + ct.length); o.set(iv); o.set(ct, 12); return b64u.enc(o);
+}
+async function unseal(blob) {
+  const k = await getKey(), a = b64u.dec(blob);
+  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: a.subarray(0, 12) }, k, a.subarray(12)))); }
+  catch (_) { const e = new Error('La llave no abre esta lista'); e.code = 'nokey'; throw e; }
+}
+/* Lo comprado antes de hoy pasa al historial (para calcular más adelante cada cuánto se compra algo) */
+function tidy(st) {
+  const t0 = startOfToday(); st.historial = st.historial || [];
+  st.lista = st.lista.filter(r => { if (r.comprado && Number(r.comprado) < t0) { st.historial.push({ productoId: r.productoId, cantidad: r.cantidad, superId: r.superId, personaId: r.personaId, fecha: r.comprado, por: r.por }); return false; } return true; });
+  if (st.historial.length > 2000) st.historial = st.historial.slice(-2000);
+}
+S.conf = LS.get('conf', null); // lista confirmada por el servidor: { seq, st }
+async function srvApply(r) {
+  let c = S.conf;
+  if (r.snap) c = { seq: r.snap.seq, st: await unseal(r.snap.data) };
+  if (!c) { const e = new Error('Falta la lista'); e.code = 'error'; throw e; }
+  c = { seq: c.seq, st: r.snap ? c.st : clone(c.st) };
+  for (const o of r.ops || []) {
+    if (o.seq <= c.seq) continue;
+    const b = await unseal(o.data);
+    (b.ops || []).forEach(op => applyOp(c.st, op, b.por || ''));
+    c.seq = o.seq;
+  }
+  S.conf = c; LS.set('conf', c);
+  if (r.snapSeq != null) S.snapSeq = r.snapSeq;
+  if (r.plantilla) S.plantilla = r.plantilla;
+  if (r.head != null) maybeSnapshot(r.head);
+  if (S.plantilla === 'mia' && !S.tplPushed) pushTemplateSoon();
+}
+function srvAdopt() { const st = clone(S.conf.st); st.id = 'fam'; st.plantilla = S.plantilla || 'ninguna'; adopt(st); }
+let snapBusy = false;
+async function maybeSnapshot(head) {
+  // Cada cierto número de cambios, un móvil guarda la lista completa cifrada y el servidor borra los cambios viejos
+  if (snapBusy || !S.conf || S.conf.seq !== head || head - (S.snapSeq == null ? -1 : S.snapSeq) < 25) return;
+  snapBusy = true;
+  try {
+    const st = clone(S.conf.st); tidy(st);
+    const r = await srvApi('snap', { seq: head, data: await seal(st) });
+    if (r.ok) { S.snapSeq = r.snapSeq; if (S.conf.seq === head) { S.conf = { seq: head, st }; LS.set('conf', S.conf); } }
+  } catch (_) {} finally { snapBusy = false; }
+}
+function templateData() {
+  const f = S.conf ? S.conf.st : F();
+  return {
+    categorias: f.categorias.map(c => ({ id: c.id, nombre: c.nombre, color: c.color, orden: c.orden })),
+    productos: f.productos.filter(p => p.activo !== false).map(p => ({ id: p.id, nombre: p.nombre, categoriaId: p.categoriaId, superId: p.superId, orden: p.orden, activo: true })),
+    supers: f.supers.filter(x => x.activo !== false).map(x => ({ id: x.id, nombre: x.nombre, color: x.color, logo: x.logo || '', orden: x.orden, activo: true }))
+  };
+}
+let tplT = null;
+function pushTemplateSoon() {
+  // Si esta lista es la de inicio para familias nuevas, se manda su catálogo (sin nada personal)
+  clearTimeout(tplT);
+  tplT = setTimeout(() => { if (S.plantilla !== 'mia') return; S.tplPushed = true; srvApi('plantilla', { value: 1, data: templateData() }).catch(() => { S.tplPushed = false; }); }, 3000);
+}
+async function srvMigrate() {
+  // Lista de la versión anterior (sin cifrar): este móvil crea la llave, la cifra y el servidor borra la copia legible
+  const r = await srvApi('legacy');
+  if (!r.legacy) { S.conf = null; LS.del('conf'); return srvLoad(); }
+  if (!LS.get('key', '')) LS.set('key', newKey());
+  const x = r.state, st = newFamilyState('fam', x.nombre || 'Casa', '');
+  ['categorias', 'productos', 'personas', 'supers', 'lista'].forEach(k => { if (Array.isArray(x[k])) st[k] = x[k]; });
+  st.historial = [];
+  const m = await srvApi('snap', { migrate: 1, seq: 0, data: await seal(st) });
+  if (!m.ok) { S.conf = null; LS.del('conf'); return srvLoad(); }
+  S.conf = { seq: 0, st }; LS.set('conf', S.conf); S.snapSeq = 0; S.plantilla = r.plantilla || S.plantilla;
+  S.migrated = true;
+}
+async function srvLoad() {
+  const r = await srvApi('load', { since: S.conf ? S.conf.seq : -1 });
+  if (r.legacy) { S.plantilla = r.plantilla; return srvMigrate(); }
+  await srvApply(r);
+}
+async function srvCreate(nombre, yo, extra) {
+  const t = await srvApi('template');
+  LS.set('key', newKey()); LS.del('conf'); S.conf = null;
+  const st = newFamilyState('fam', nombre, yo); st.historial = [];
+  if (t.plantilla) { st.categorias = t.plantilla.categorias; st.supers = t.plantilla.supers; st.productos = t.plantilla.productos; }
+  if (extra) {
+    ['categorias', 'productos', 'personas', 'supers', 'lista'].forEach(k => { if (Array.isArray(extra[k])) st[k] = clone(extra[k]); });
+    if (!personaByName(st, yo)) st.personas.push({ id: uid('pe'), nombre: yo, color: PALETTE[st.personas.length % PALETTE.length], orden: st.personas.length + 1, activo: true });
+  }
+  const r = await srvApi('create', { snap: await seal(st) });
+  LS.set('token', r.token);
+  S.conf = { seq: 0, st }; LS.set('conf', S.conf); S.snapSeq = 0; S.plantilla = 'ninguna';
+}
+const personaByName = (st, n) => st.personas.find(p => p.activo !== false && V.key(p.nombre) === V.key(n));
+
 function api(action, payload) {
   if (DEMO) return Demo.call(action, payload || {});
   if (SRV) return srvApi(action, payload);
@@ -216,9 +326,12 @@ function boot() {
     // El enlace de invitación trae ?f=código: se guarda en este móvil y se quita de la barra
     const q = new URLSearchParams(location.search);
     const t = (q.get('f') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (t && t !== LS.get('token', '')) { LS.set('token', t); LS.del('fam'); LS.del('pending'); LS.del('yo'); S.fam = null; S.pending = []; }
+    const km = location.hash.match(/[#&]k=([A-Za-z0-9_-]{43})/), k = km ? km[1] : '';
+    if (t && t !== LS.get('token', '')) { ['fam', 'pending', 'yo', 'conf', 'key'].forEach(x => LS.del(x)); LS.set('token', t); S.fam = null; S.pending = []; S.conf = null; }
+    if (t && k && k !== LS.get('key', '')) { LS.set('key', k); LS.del('conf'); S.conf = null; S.needKey = false; }
     if (q.has('f')) { q.delete('f'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); }
     readImportHash();
+    if (km) history.replaceState(null, '', location.pathname + location.search);
     window.addEventListener('hashchange', () => { if (readImportHash() && S.fam && !S.sheet) { S.sheet = { type: 'importConfirm' }; renderOverlay(); } });
     if (!LS.get('token', '')) { S.welcome = true; S.fam = null; render(); return; }
   }
@@ -226,8 +339,8 @@ function boot() {
 }
 function pendingFor() { return S.pending; }
 function forgetFamily(msg) {
-  ['token', 'fam', 'pending', 'yo'].forEach(k => LS.del(k));
-  S.fam = null; S.pending = []; S.welcome = true; S.err = msg || ''; S.sheet = null; S.pop = null; render();
+  ['token', 'fam', 'pending', 'yo', 'key', 'conf'].forEach(k => LS.del(k));
+  S.fam = null; S.pending = []; S.conf = null; S.needKey = false; S.plantilla = null; S.welcome = true; S.err = msg || ''; S.sheet = null; S.pop = null; render();
 }
 function adopt(state) {
   const st = state;
@@ -242,10 +355,18 @@ async function refresh() {
   if (S.inflight) return;
   if (S.pending.length) return flush();
   try {
+    if (SRV) {
+      await srvLoad();
+      S.offline = false; S.err = '';
+      if (!S.inflight && !S.pending.length) { srvAdopt(); render(true); }
+      if (S.migrated) { S.migrated = false; toast('Tu lista ya va cifrada. Reenvía el enlace a tu familia desde Ajustes › Invitar.'); }
+      return;
+    }
     const r = await api('load');
     S.offline = false; S.noauth = '';
     if (!S.inflight && !S.pending.length) { adopt(r.state); render(true); }
   } catch (e) {
+    if (e.code === 'nokey') { S.needKey = true; S.fam = null; render(); return; }
     if (e.code === 'noauth') { S.noauth = e.message; S.fam = null; LS.del('fam'); render(); }
     else if (e.code === 'nofam') { forgetFamily(e.message); }
     else if (!e.code) { S.offline = true; render(true); }
@@ -254,6 +375,7 @@ async function refresh() {
 }
 function doOp(op) {
   if (!S.fam) return;
+  if (SRV) { op.t = Date.now(); op.por = LS.get('yo', ''); }
   applyOp(S.fam, op, S.user && S.user.email);
   S.pending.push({ famId: FAM, op });
   LS.set('pending', S.pending); LS.set('fam', S.fam);
@@ -268,12 +390,24 @@ async function flush() {
   if (!batch.length) return;
   S.inflight = true; render(true);
   try {
+    if (SRV) {
+      if (!S.conf) { S.inflight = false; await srvLoad(); S.inflight = true; }
+      const blob = await seal({ ops: batch.map(b => b.op) });
+      const r = await srvApi('ops', { ops: [blob], since: S.conf.seq });
+      await srvApply(r);
+      S.pending = S.pending.filter(p => !batch.includes(p)); LS.set('pending', S.pending);
+      S.offline = false; S.inflight = false;
+      srvAdopt();
+      if (S.plantilla === 'mia' && batch.some(b => !['setItem', 'removeItem', 'buy', 'setProductPersona', 'upsertPersona', 'removePersona', 'renameFamily'].includes(b.op.op))) pushTemplateSoon();
+    } else {
     const r = await api('ops', { ops: batch.map(b => b.op) });
     S.pending = S.pending.filter(p => !batch.includes(p)); LS.set('pending', S.pending);
     S.offline = false; S.inflight = false;
     adopt(r.state);
+    }
   } catch (e) {
     S.inflight = false;
+    if (e.code === 'nokey') { S.needKey = true; S.fam = null; render(); return; }
     if (e.code === 'nofam') { forgetFamily(e.message); return; }
     if (e.code) { S.pending = S.pending.filter(p => !batch.includes(p)); LS.set('pending', S.pending); toast('No se ha podido guardar: ' + e.message); refresh(); }
     else { S.offline = true; setTimeout(flush, 8000); }
@@ -322,7 +456,7 @@ function vWelcome() {
     <a class="btn ghost" href="https://antuanet71.github.io/cesta/manual/" target="_blank" rel="noopener" style="align-self:flex-start;text-decoration:none">📖 Ver cómo funciona</a>
   </div>`;
 }
-function inviteUrl() { return location.origin + location.pathname + '?f=' + (LS.get('token', '') || ''); }
+function inviteUrl() { return location.origin + location.pathname + '?f=' + (LS.get('token', '') || '') + '#k=' + (LS.get('key', '') || ''); }
 async function shareInvite() {
   const url = inviteUrl(), t = `Te invito a nuestra lista de la compra «${F().nombre}». Ábrelo en el móvil: ${url}`;
   try { if (navigator.share) { await navigator.share({ title: 'Cesta', text: t }); return; } } catch (_) { return; }
@@ -490,6 +624,7 @@ function renderNow(keep) {
   const sc = app.querySelector('.screen'); const y = sc ? sc.scrollTop : 0;
   if (S.noauth) { app.innerHTML = vNoAuth(); }
   else if (SRV && S.welcome) { app.innerHTML = vWelcome(); }
+  else if (SRV && S.needKey) { app.innerHTML = `<div class="hero"><h1>Cesta</h1><p>Vuestra lista ahora va <b>cifrada</b>: solo se puede abrir con el enlace nuevo.</p><p>Pide a alguien de tu familia que te lo reenvíe desde <b>Ajustes › Invitar a alguien</b> y ábrelo en este móvil.</p><button class="btn ghost" data-act="leave2" style="align-self:flex-start">Salir de esta lista</button></div>`; }
   else if (!S.fam) { app.innerHTML = `<div class="hero"><h1>Cesta</h1><p>${S.offline ? 'Sin conexión. Lo intento de nuevo en unos segundos.' : 'Cargando la lista…'}</p>${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}</div>`; }
   else {
     const body = S.view === 'list' ? vList() : S.view === 'settings' ? vSettings() : vCatalog();
@@ -796,15 +931,15 @@ document.addEventListener('click', e => {
       const fam = (document.getElementById('wFam').value || '').trim(), yo = cap((document.getElementById('wYo').value || '').trim());
       if (!yo) { document.getElementById('wYo').focus(); toast('Escribe tu nombre'); return; }
       S.creating = true; S.err = ''; render();
-      srvApi('create', Object.assign({ familia: cap(fam) || 'Casa', quien: yo }, S.importData ? { importar: S.importData } : {})).then(r => {
-        S.importData = null; LS.set('token', r.token); LS.set('yo', yo); S.welcome = false; S.creating = false; S.pending = []; LS.set('pending', []);
-        adopt(r.state); S.view = 'catalog'; render(); toast('¡Lista creada! Invita a tu familia desde Ajustes.');
+      srvCreate(cap(fam) || 'Casa', yo, S.importData).then(() => {
+        S.importData = null; LS.set('yo', yo); S.welcome = false; S.creating = false; S.pending = []; LS.set('pending', []);
+        srvAdopt(); S.view = 'catalog'; render(); toast('¡Lista creada! Invita a tu familia desde Ajustes.');
       }).catch(e => { S.creating = false; S.err = e.message; render(); });
       return;
     }
     case 'invite': shareInvite(); break;
     case 'plantilla':
-      srvApi('plantilla', { value: v ? 1 : 0 }).then(r => { S.fam.plantilla = r.state.plantilla; LS.set('fam', S.fam); render(true); toast(v ? 'Las familias nuevas empezarán con tu catálogo, categorías y súpers (sin lo apuntado)' : 'Las familias nuevas empezarán con la lista de ejemplo'); })
+      srvApi('plantilla', v ? { value: 1, data: templateData() } : { value: 0 }).then(r => { S.plantilla = r.plantilla; S.tplPushed = !!v; S.fam.plantilla = r.plantilla; LS.set('fam', S.fam); render(true); toast(v ? 'Las familias nuevas empezarán con tu catálogo, categorías y súpers (sin lo apuntado)' : 'Las familias nuevas empezarán con la lista de ejemplo'); })
         .catch(e => toast(e.message));
       break;
     case 'importNo': S.importData = null; S.sheet = null; renderOverlay(); break;
@@ -838,6 +973,7 @@ document.addEventListener('click', e => {
     }
     case 'famRename': S.sheet = { type: 'famRename' }; renderOverlay(); break;
     case 'famSave': { const n = (document.getElementById('famIn').value || '').trim(); if (n) doOp({ op: 'renameFamily', nombre: n }); S.sheet = null; render(true); break; }
+    case 'leave2': forgetFamily(''); break;
     case 'leave':
       if (!S.leaving) { S.leaving = true; render(true); setTimeout(() => { S.leaving = false; render(true); }, 4000); return; }
       S.leaving = false; forgetFamily(''); break;

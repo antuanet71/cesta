@@ -70,7 +70,8 @@ Pega los nuevos `Code.gs` e `Index.html` y luego **Implementar › Gestionar imp
 `python3 build_web.py` genera `dist/apps/` y `dist/apps-web.zip`:
 
 - `apps/index.html`: portada «Mis apps».
-- `apps/cesta/`: la app instalable. `api.php` guarda cada familia en `apps/cesta/datos/` (un archivo JSON por familia, con nombre secreto). No necesita base de datos.
+- `apps/cesta/`: la app instalable. `api.php` guarda cada familia en `apps/cesta/datos/` (un archivo por familia, con nombre secreto). No necesita base de datos.
+- **Cifrado de extremo a extremo**: cada móvil cifra los cambios (AES-GCM, WebCrypto) con una llave que va en el enlace de invitación detrás de `#k=` y nunca llega al servidor. El servidor solo guarda trozos cifrados numerados y, cada 25 cambios, una copia completa cifrada que manda un móvil. Las listas de la versión anterior se cifran solas la primera vez que un móvil las abre con la versión nueva (después hay que reenviar el enlace). La lista de inicio para familias nuevas (`datos/plantilla.json`) no va cifrada: solo lleva catálogo, categorías y súpers.
 
 Para subirla: en el panel de Dondominio, Hosting › Gestor de archivos, entra en `public_html`, sube `apps-web.zip` y descomprímelo. Activa el certificado SSL gratuito del dominio (hace falta https para instalar la app y para el micrófono). La app queda en `https://tudominio/apps/cesta/`.
 
