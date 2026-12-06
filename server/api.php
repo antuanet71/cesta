@@ -44,6 +44,7 @@ function famPath($token) {
 function plantillaEstado($token) {
   global $DIR;
   $pl = @file_get_contents("$DIR/plantilla.txt");
+  if ($pl && $pl !== hash('sha256', $token) && !file_exists("$DIR/plantilla.json")) return 'ninguna';
   return $pl ? ($pl === hash('sha256', $token) ? 'mia' : 'otra') : 'ninguna';
 }
 /* Abre el archivo de la familia con bloqueo, para que dos móviles no se pisen */
@@ -141,7 +142,8 @@ switch ($action) {
     $tok = $in['token'] ?? ''; $path = famPath($tok);
     if (!$path || !file_exists($path)) fail('Este enlace de familia no existe.', 404, 'nofam');
     $h = hash('sha256', $tok); $pl = @file_get_contents("$DIR/plantilla.txt");
-    if ($pl && $pl !== $h) fail('Ya hay otra lista que sirve de inicio para las familias nuevas.');
+    // Si la plantilla no llegó a guardarse (versión anterior), otra lista puede ocupar su sitio
+    if ($pl && $pl !== $h && file_exists("$DIR/plantilla.json")) fail('Ya hay otra lista que sirve de inicio para las familias nuevas.');
     if (!empty($in['value'])) {
       $d = $in['data'] ?? null;
       if (!is_array($d) || !is_array($d['categorias'] ?? null) || !is_array($d['productos'] ?? null) || !is_array($d['supers'] ?? null)) fail('Datos no válidos');
