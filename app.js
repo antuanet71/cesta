@@ -130,6 +130,7 @@ function applyOp(st, op, email) {
       break;
     }
     case 'renameFamily': if (op.nombre) st.nombre = op.nombre; break;
+    case 'importAll': ['categorias', 'productos', 'personas', 'supers', 'lista'].forEach(k => { if (op.data && Array.isArray(op.data[k])) st[k] = clone(op.data[k]); }); break;
     case 'removeSuper': {
       const s = st.supers.find(x => x.id === op.id); if (s) s.activo = false;
       st.lista.forEach(r => { if (r.superId === op.id) r.superId = op.moveTo; });
@@ -203,6 +204,13 @@ function api(action, payload) {
 }
 
 /* ---------- arranque y sincronización ---------- */
+// La versión de Google abre esta web con #importar=… para traer su lista
+function readImportHash() {
+  const hm = location.hash.match(/[#&]importar=([^&]*)/); if (!hm) return false;
+  try { S.importData = JSON.parse(decodeURIComponent(hm[1])); } catch (_) { S.importData = null; }
+  history.replaceState(null, '', location.pathname + location.search);
+  return !!S.importData;
+}
 function boot() {
   if (SRV) {
     // El enlace de invitación trae ?f=código: se guarda en este móvil y se quita de la barra
@@ -210,6 +218,8 @@ function boot() {
     const t = (q.get('f') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     if (t && t !== LS.get('token', '')) { LS.set('token', t); LS.del('fam'); LS.del('pending'); LS.del('yo'); S.fam = null; S.pending = []; }
     if (q.has('f')) { q.delete('f'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); }
+    readImportHash();
+    window.addEventListener('hashchange', () => { if (readImportHash() && S.fam && !S.sheet) { S.sheet = { type: 'importConfirm' }; renderOverlay(); } });
     if (!LS.get('token', '')) { S.welcome = true; S.fam = null; render(); return; }
   }
   render(); refresh();
@@ -222,6 +232,7 @@ function forgetFamily(msg) {
 function adopt(state) {
   const st = state;
   if (st.user) S.user = st.user;
+  if (SRV && S.importData && !S.sheet) setTimeout(() => { if (S.importData && !S.sheet) { S.sheet = { type: 'importConfirm' }; renderOverlay(); } }, 0);
   if (SRV) { S.user = { email: '', nombre: LS.get('yo', '') }; if (!LS.get('yo', '') && !S.sheet) setTimeout(() => { if (!LS.get('yo', '') && !S.sheet) { S.sheet = { type: 'whoami' }; renderOverlay(); } }, 0); }
   S.pending.forEach(p => applyOp(st, p.op, S.user && S.user.email));
   S.fam = st; LS.set('fam', st);
@@ -301,8 +312,9 @@ function vWelcome() {
     <p>La lista de la compra de tu familia, compartida entre vuestros móviles.</p>
     ${S.err ? `<p class="err">${esc(S.err)}</p>` : ''}
     <div class="sheet" style="position:static;margin:0;max-width:440px;box-shadow:none">
-      <h3 style="margin-top:0">Empezar una lista nueva</h3>
-      <input class="in" id="wFam" placeholder="Nombre de la lista (ej.: Casa)" autocomplete="off" style="width:100%;margin-bottom:8px">
+      <h3 style="margin-top:0">${S.importData ? 'Traer tu lista de Google' : 'Empezar una lista nueva'}</h3>
+      ${S.importData ? `<p class="hint" style="text-align:left;margin:0 0 10px">Se crea con tus ${(S.importData.productos || []).filter(p => p.activo !== false).length} productos, ${(S.importData.categorias || []).length} categorías, tus súpers y tus personas.</p>` : ''}
+      <input class="in" id="wFam" value="${esc((S.importData && S.importData.nombre) || '')}" placeholder="Nombre de la lista (ej.: Casa)" autocomplete="off" style="width:100%;margin-bottom:8px">
       <input class="in" id="wYo" placeholder="Tu nombre" autocomplete="off" style="width:100%;margin-bottom:10px">
       <button class="btn pri" data-act="wCreate" style="width:100%"${S.creating ? ' disabled' : ''}>${S.creating ? 'Creando…' : 'Crear nuestra lista'}</button>
     </div>
@@ -394,7 +406,7 @@ function vSettings() {
     <div class="frame" style="--c:#C48A1C"><span class="frame-t">Tamaño</span><div class="bricks">${SIZES.map((k, i) => `<button class="b${Number(LS.get('k', 1.25)) === k ? ' on' : ''}" style="--s:#C48A1C;font-size:${Math.round(13 * k)}px;padding:${Math.round(6 * k)}px ${Math.round(10 * k)}px" data-act="size" data-v="${k}">${['A', 'A', 'A', 'A'][i]}</button>`).join('')}</div></div>
     <div class="frame" style="--c:var(--accent)"><span class="frame-t">Familia</span><div class="bricks">
       ${SRV ? `<button class="b on" style="--s:var(--accent)" data-act="invite">📨 Invitar a alguien</button><button class="b" data-act="whoami">Soy: ${esc(LS.get('yo', '') || '¿?')}</button><button class="b" data-act="famRename">✎ Nombre: ${esc(f.nombre)}</button><button class="b" data-act="leave">${S.leaving ? '¿Seguro? Toca otra vez' : 'Salir de esta lista en este móvil'}</button>`
-        : f.hojaUrl ? `<a class="b" href="${esc(f.hojaUrl)}" target="_blank" rel="noopener">Abrir la hoja de cálculo</a>` : '<span class="b">En modo prueba no hay hoja</span>'}
+        : f.hojaUrl ? `<a class="b" href="${esc(f.hojaUrl)}" target="_blank" rel="noopener">Abrir la hoja de cálculo</a><button class="b" data-act="toWeb">🌐 Llevar esta lista a mi web</button>` : '<span class="b">En modo prueba no hay hoja</span>'}
       </div></div>
   </div><p class="hint">Toca una persona, un súper o una tienda para cambiar su color, renombrarlo o quitarlo (✕ Quitar). Con + Nuevo añades más. ${SRV ? 'Para que alguien de tu familia entre, toca «Invitar a alguien» y mándale el enlace. Quien tenga el enlace puede ver y cambiar la lista, así que pásalo solo a los tuyos.' : 'Para que alguien más entre, añade su Gmail en la pestaña Config de la hoja.'}</p>`;
 }
@@ -451,6 +463,15 @@ function vOverlay() {
       <p class="hint" style="text-align:left;margin:0 0 10px">Así se sabe quién ha apuntado o comprado cada cosa.</p>
       <div class="bricks" style="margin-bottom:12px">${personas().map(p => `<button class="b${LS.get('yo', '') === p.nombre ? ' on' : ''}" style="--s:${p.color}" data-act="iam" data-v="${esc(p.nombre)}">${esc(p.nombre)}</button>`).join('')}</div>
       <div class="row"><input class="in" id="yoName" placeholder="Otra persona: tu nombre" enterkeyhint="done" autocomplete="off"><button class="btn pri" data-act="iamNew">Soy yo</button></div></div></div>`;
+  } else if (S.sheet && S.sheet.type === 'importConfirm') {
+    const d = S.importData || {};
+    h += `<div class="scrim"><div class="sheet" data-stop="1"><h3>¿Traer tu lista de Google aquí?</h3>
+      <p class="hint" style="text-align:left;margin:0 0 12px">La lista «${esc(f.nombre)}» pasará a tener tus ${(d.productos || []).filter(p => p.activo !== false).length} productos, ${(d.categorias || []).length} categorías, tus súpers, tus personas y lo que tenías apuntado. Lo que hay ahora en esta lista se sustituye.</p>
+      <div class="row"><button class="btn ghost" data-act="importNo">No</button><span style="flex:1"></span><button class="btn pri" data-act="importYes">Sí, traerla</button></div></div></div>`;
+  } else if (S.sheet && S.sheet.type === 'toWeb') {
+    h += `<div class="scrim" data-act="closeSheet"><div class="sheet" data-stop="1"><h3>Llevar esta lista a tu web</h3>
+      <p class="hint" style="text-align:left;margin:0 0 10px">Escribe la dirección de la Cesta de tu web. Se abrirá allí con tu catálogo, tus categorías, súpers, personas y lo apuntado.</p>
+      <div class="row"><input class="in" id="webIn" value="${esc(LS.get('web', ''))}" placeholder="tudominio.es/apps/cesta" autocomplete="off" inputmode="url"><button class="btn pri" data-act="toWebGo">Llevar</button></div></div></div>`;
   } else if (S.sheet && S.sheet.type === 'famRename') {
     h += `<div class="scrim" data-act="closeSheet"><div class="sheet" data-stop="1"><h3>Nombre de la lista</h3>
       <div class="row"><input class="in" id="famIn" value="${esc(f.nombre)}" enterkeyhint="done"><button class="btn pri" data-act="famSave">Guardar</button></div></div></div>`;
@@ -774,13 +795,33 @@ document.addEventListener('click', e => {
       const fam = (document.getElementById('wFam').value || '').trim(), yo = cap((document.getElementById('wYo').value || '').trim());
       if (!yo) { document.getElementById('wYo').focus(); toast('Escribe tu nombre'); return; }
       S.creating = true; S.err = ''; render();
-      srvApi('create', { familia: cap(fam) || 'Casa', quien: yo }).then(r => {
-        LS.set('token', r.token); LS.set('yo', yo); S.welcome = false; S.creating = false; S.pending = []; LS.set('pending', []);
+      srvApi('create', Object.assign({ familia: cap(fam) || 'Casa', quien: yo }, S.importData ? { importar: S.importData } : {})).then(r => {
+        S.importData = null; LS.set('token', r.token); LS.set('yo', yo); S.welcome = false; S.creating = false; S.pending = []; LS.set('pending', []);
         adopt(r.state); S.view = 'catalog'; render(); toast('¡Lista creada! Invita a tu familia desde Ajustes.');
       }).catch(e => { S.creating = false; S.err = e.message; render(); });
       return;
     }
     case 'invite': shareInvite(); break;
+    case 'importNo': S.importData = null; S.sheet = null; renderOverlay(); break;
+    case 'importYes': doOp({ op: 'importAll', data: S.importData }); S.importData = null; S.sheet = null; render(); toast('Lista traída de Google'); break;
+    case 'toWeb': S.sheet = { type: 'toWeb' }; renderOverlay(); break;
+    case 'toWebGo': {
+      let u = (document.getElementById('webIn').value || '').trim(); if (!u) return;
+      LS.set('web', u);
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      u = u.replace(/#.*$/, '').replace(/\/?(index\.html)?$/, '/');
+      const pick = (arr, keys) => (arr || []).map(x => { const o = {}; keys.forEach(k => { if (x[k] !== undefined && x[k] !== null) o[k] = x[k]; }); return o; });
+      const data = {
+        nombre: f.nombre,
+        categorias: pick(f.categorias, ['id', 'nombre', 'color', 'orden']),
+        productos: pick(f.productos, ['id', 'nombre', 'categoriaId', 'superId', 'personaId', 'orden', 'activo']),
+        personas: pick(f.personas, ['id', 'nombre', 'color', 'orden', 'activo']),
+        supers: pick(f.supers, ['id', 'nombre', 'color', 'logo', 'orden', 'activo']),
+        lista: pick(f.lista.filter(r => !r.comprado), ['productoId', 'cantidad', 'personaId', 'superId'])
+      };
+      window.open(u + '#importar=' + encodeURIComponent(JSON.stringify(data)), '_top');
+      break;
+    }
     case 'whoami': S.sheet = { type: 'whoami' }; renderOverlay(); break;
     case 'iam': LS.set('yo', v); S.user = { email: '', nombre: v }; S.sheet = null; render(true); toast('Hola, ' + v); break;
     case 'iamNew': {

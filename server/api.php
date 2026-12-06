@@ -138,6 +138,10 @@ function applyOp(array &$st, array $op, $por) {
       foreach ($st['productos'] as &$r) if (($r['superId'] ?? '') === $id) $r['superId'] = $to; unset($r);
       break;
     }
+    case 'importAll':
+      foreach (['categorias', 'productos', 'personas', 'supers', 'lista'] as $k)
+        if (isset($op['data'][$k]) && is_array($op['data'][$k])) $st[$k] = array_values(array_slice($op['data'][$k], 0, 3000));
+      break;
     case 'renameFamily': if (s($op['nombre'] ?? '') !== '') $st['nombre'] = s($op['nombre'], 40); break;
   }
 }
