@@ -158,7 +158,10 @@ function tidy(array &$st) {
   if (count($st['historial']) > 3000) $st['historial'] = array_slice($st['historial'], -3000);
 }
 function forClient(array $st, $token) {
+  global $DIR;
   unset($st['historial']);
+  $pl = @file_get_contents("$DIR/plantilla.txt");
+  $st['plantilla'] = $pl ? ($pl === hash('sha256', $token) ? 'mia' : 'otra') : 'ninguna';
   $st['id'] = 'fam'; $st['token'] = $token; $st['hojaUrl'] = '';
   return $st;
 }
@@ -197,6 +200,16 @@ switch ($action) {
     $l['ips'][$ip] = ($l['ips'][$ip] ?? 0) + 1; file_put_contents($lim, json_encode($l), LOCK_EX);
     $token = bin2hex(random_bytes(12));
     $st = seedState($nombre, $quien);
+    // Las familias nuevas empiezan con el catálogo, las categorías y los súpers de la lista «plantilla» (sin lo apuntado ni sus personas)
+    $pl = @file_get_contents("$DIR/plantilla.txt");
+    if ($pl && preg_match('/^[a-f0-9]{64}$/', $pl) && file_exists("$DIR/f_$pl.json")) {
+      $t = json_decode(file_get_contents("$DIR/f_$pl.json"), true);
+      if (is_array($t)) {
+        $st['categorias'] = $t['categorias'];
+        $st['supers'] = array_values(array_filter($t['supers'], function ($x) { return ($x['activo'] ?? true) !== false; }));
+        $st['productos'] = array_values(array_map(function ($x) { unset($x['personaId']); return $x; }, array_filter($t['productos'], function ($x) { return ($x['activo'] ?? true) !== false; })));
+      }
+    }
     if (isset($in['importar']) && is_array($in['importar'])) {
       // Traer el catálogo de la versión de Google
       $im = $in['importar'];
@@ -215,6 +228,16 @@ switch ($action) {
     $tok = $in['token'] ?? ''; $ops = $in['ops'] ?? null;
     if (!is_array($ops) || count($ops) > 500) fail('Cambios no válidos');
     $st = withFamily($tok, function (&$st) use ($ops, $quien) { foreach ($ops as $op) if (is_array($op)) applyOp($st, $op, $quien); tidy($st); return true; });
+    out(['state' => forClient($st, $tok)]);
+  }
+  case 'plantilla': {
+    // La primera lista que lo pide se queda como plantilla; solo esa puede dejar de serlo
+    $tok = $in['token'] ?? ''; $path = famPath($tok);
+    if (!$path || !file_exists($path)) fail('Este enlace de familia no existe.', 404, 'nofam');
+    $h = hash('sha256', $tok); $pl = @file_get_contents("$DIR/plantilla.txt");
+    if ($pl && $pl !== $h) fail('Ya hay otra lista que sirve de inicio para las familias nuevas.');
+    if (!empty($in['value'])) file_put_contents("$DIR/plantilla.txt", $h, LOCK_EX); else @unlink("$DIR/plantilla.txt");
+    $st = json_decode(file_get_contents($path), true);
     out(['state' => forClient($st, $tok)]);
   }
   default: fail('Acción desconocida');

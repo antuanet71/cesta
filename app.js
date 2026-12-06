@@ -319,6 +319,7 @@ function vWelcome() {
       <button class="btn pri" data-act="wCreate" style="width:100%"${S.creating ? ' disabled' : ''}>${S.creating ? 'Creando…' : 'Crear nuestra lista'}</button>
     </div>
     <p style="font-size:14px">¿Ya tiene tu familia una lista? Pide que te envíen el enlace de invitación (Ajustes › Invitar) y ábrelo en este móvil.</p>
+    <a class="btn ghost" href="https://antuanet71.github.io/cesta/manual/" target="_blank" rel="noopener" style="align-self:flex-start;text-decoration:none">📖 Ver cómo funciona</a>
   </div>`;
 }
 function inviteUrl() { return location.origin + location.pathname + '?f=' + (LS.get('token', '') || ''); }
@@ -405,7 +406,7 @@ function vSettings() {
     <div class="frame" style="--c:#3D6FC2"><span class="frame-t">Aspecto</span><div class="bricks">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([t, l]) => `<button class="b${LS.get('theme', 'auto') === t ? ' on' : ''}" style="--s:#3D6FC2" data-act="theme" data-v="${t}">${l}</button>`).join('')}</div><div class="bricks" style="margin-top:6px">${[[false, 'Colores sólidos'], [true, 'Colores suaves']].map(([v, l]) => `<button class="b${!!LS.get('soft', false) === v ? ' on' : ''}" style="--s:#3D6FC2" data-act="soft" data-v="${v ? 1 : ''}">${l}</button>`).join('')}</div></div>
     <div class="frame" style="--c:#C48A1C"><span class="frame-t">Tamaño</span><div class="bricks">${SIZES.map((k, i) => `<button class="b${Number(LS.get('k', 1.25)) === k ? ' on' : ''}" style="--s:#C48A1C;font-size:${Math.round(13 * k)}px;padding:${Math.round(6 * k)}px ${Math.round(10 * k)}px" data-act="size" data-v="${k}">${['A', 'A', 'A', 'A'][i]}</button>`).join('')}</div></div>
     <div class="frame" style="--c:var(--accent)"><span class="frame-t">Familia</span><div class="bricks">
-      ${SRV ? `<button class="b on" style="--s:var(--accent)" data-act="invite">📨 Invitar a alguien</button><button class="b" data-act="whoami">Soy: ${esc(LS.get('yo', '') || '¿?')}</button><button class="b" data-act="famRename">✎ Nombre: ${esc(f.nombre)}</button><button class="b" data-act="leave">${S.leaving ? '¿Seguro? Toca otra vez' : 'Salir de esta lista en este móvil'}</button>`
+      ${SRV ? `<button class="b on" style="--s:var(--accent)" data-act="invite">📨 Invitar a alguien</button><button class="b" data-act="whoami">Soy: ${esc(LS.get('yo', '') || '¿?')}</button><button class="b" data-act="famRename">✎ Nombre: ${esc(f.nombre)}</button><a class="b" href="https://antuanet71.github.io/cesta/manual/" target="_blank" rel="noopener">📖 Manual</a>${f.plantilla === 'mia' ? '<button class="b on" style="--s:var(--accent)" data-act="plantilla" data-v="">✓ Las familias nuevas empiezan con esta lista</button>' : f.plantilla === 'ninguna' ? '<button class="b" data-act="plantilla" data-v="1">Que las familias nuevas empiecen con esta lista</button>' : ''}<button class="b" data-act="leave">${S.leaving ? '¿Seguro? Toca otra vez' : 'Salir de esta lista en este móvil'}</button>`
         : f.hojaUrl ? `<a class="b" href="${esc(f.hojaUrl)}" target="_blank" rel="noopener">Abrir la hoja de cálculo</a><button class="b" data-act="toWeb">🌐 Llevar esta lista a mi web</button>` : '<span class="b">En modo prueba no hay hoja</span>'}
       </div></div>
   </div><p class="hint">Toca una persona, un súper o una tienda para cambiar su color, renombrarlo o quitarlo (✕ Quitar). Con + Nuevo añades más. ${SRV ? 'Para que alguien de tu familia entre, toca «Invitar a alguien» y mándale el enlace. Quien tenga el enlace puede ver y cambiar la lista, así que pásalo solo a los tuyos.' : 'Para que alguien más entre, añade su Gmail en la pestaña Config de la hoja.'}</p>`;
@@ -802,6 +803,10 @@ document.addEventListener('click', e => {
       return;
     }
     case 'invite': shareInvite(); break;
+    case 'plantilla':
+      srvApi('plantilla', { value: v ? 1 : 0 }).then(r => { S.fam.plantilla = r.state.plantilla; LS.set('fam', S.fam); render(true); toast(v ? 'Las familias nuevas empezarán con tu catálogo, categorías y súpers (sin lo apuntado)' : 'Las familias nuevas empezarán con la lista de ejemplo'); })
+        .catch(e => toast(e.message));
+      break;
     case 'importNo': S.importData = null; S.sheet = null; renderOverlay(); break;
     case 'importYes': doOp({ op: 'importAll', data: S.importData }); S.importData = null; S.sheet = null; render(); toast('Lista traída de Google'); break;
     case 'toWeb': S.sheet = { type: 'toWeb' }; renderOverlay(); break;
