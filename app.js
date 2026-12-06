@@ -5,7 +5,9 @@
 'use strict';
 
 const GAS = !!(window.google && google.script && google.script.run);
-const DEMO = !GAS;
+// En tu propia web (p. ej. Dondominio): index.html define window.CESTA_API = 'api.php'
+const SRV = !GAS && !!window.CESTA_API;
+const DEMO = !GAS && !SRV;
 
 /* ---------- utilidades ---------- */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -47,7 +49,7 @@ const EMOJIS = ['🛒', '🏪', '🍎', '🥦', '🐟', '🥩', '🥖', '🧀', 
 const isEmoji = l => !!l && !BRANDS[l] && /[^\x00-\x7F]/.test(l);
 const V = window.CestaVoz;
 /* Dentro de Google el micrófono está bloqueado: se dicta en esta página y vuelve a la app con el texto */
-const VOZ_URL = 'https://antuanet71.github.io/cesta/voz.html';
+const VOZ_URL = SRV ? 'voz.html' : 'https://antuanet71.github.io/cesta/voz.html';
 const VOZ_V = 8; // sube al cambiar voz.html, para que el móvil no use la copia vieja
 const cap = t => { t = String(t || '').trim(); return t ? t[0].toUpperCase() + t.slice(1) : t; };
 const PALETTE = ['#3B6FD8', '#D9467A', '#E08A1E', '#2E9E6A', '#7A5BD6', '#0E9AA7', '#C8372D', '#8A6B4E', '#6B7A75', '#D4A20B', '#1E8E57', '#0050AA'];
@@ -127,6 +129,7 @@ function applyOp(st, op, email) {
       else st.supers.push({ id: op.id, nombre: op.nombre, color: op.color, logo: op.logo || '', orden: st.supers.length + 1, activo: true });
       break;
     }
+    case 'renameFamily': if (op.nombre) st.nombre = op.nombre; break;
     case 'removeSuper': {
       const s = st.supers.find(x => x.id === op.id); if (s) s.activo = false;
       st.lista.forEach(r => { if (r.superId === op.id) r.superId = op.moveTo; });
@@ -169,8 +172,21 @@ const S = {
   view: 'catalog', pop: null, sheet: null, adding: null, toast: null, err: '', noauth: '', flash: null
 };
 
+async function srvApi(action, payload) {
+  let r;
+  try {
+    r = await fetch(window.CESTA_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+      body: JSON.stringify(Object.assign({ action, token: LS.get('token', ''), quien: LS.get('yo', '') }, payload || {})) });
+  } catch (_) { const e = new Error('Sin conexión'); e.code = ''; throw e; }
+  let j = null; try { j = await r.json(); } catch (_) {}
+  if (r.ok && j && !j.error) return j;
+  const e = new Error((j && j.error) || ('Error del servidor (' + r.status + ')'));
+  e.code = j && j.kind === 'nofam' ? 'nofam' : r.status >= 500 && !j ? '' : 'error';
+  throw e;
+}
 function api(action, payload) {
   if (DEMO) return Demo.call(action, payload || {});
+  if (SRV) return srvApi(action, payload);
   return new Promise((resolve, reject) => {
     google.script.run
       .withSuccessHandler(resolve)
@@ -187,11 +203,26 @@ function api(action, payload) {
 }
 
 /* ---------- arranque y sincronización ---------- */
-function boot() { render(); refresh(); }
+function boot() {
+  if (SRV) {
+    // El enlace de invitación trae ?f=código: se guarda en este móvil y se quita de la barra
+    const q = new URLSearchParams(location.search);
+    const t = (q.get('f') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (t && t !== LS.get('token', '')) { LS.set('token', t); LS.del('fam'); LS.del('pending'); LS.del('yo'); S.fam = null; S.pending = []; }
+    if (q.has('f')) { q.delete('f'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); }
+    if (!LS.get('token', '')) { S.welcome = true; S.fam = null; render(); return; }
+  }
+  render(); refresh();
+}
 function pendingFor() { return S.pending; }
+function forgetFamily(msg) {
+  ['token', 'fam', 'pending', 'yo'].forEach(k => LS.del(k));
+  S.fam = null; S.pending = []; S.welcome = true; S.err = msg || ''; S.sheet = null; S.pop = null; render();
+}
 function adopt(state) {
   const st = state;
   if (st.user) S.user = st.user;
+  if (SRV) { S.user = { email: '', nombre: LS.get('yo', '') }; if (!LS.get('yo', '') && !S.sheet) setTimeout(() => { if (!LS.get('yo', '') && !S.sheet) { S.sheet = { type: 'whoami' }; renderOverlay(); } }, 0); }
   S.pending.forEach(p => applyOp(st, p.op, S.user && S.user.email));
   S.fam = st; LS.set('fam', st);
   if (vozBack) setTimeout(openVozBack, 0);
@@ -205,6 +236,7 @@ async function refresh() {
     if (!S.inflight && !S.pending.length) { adopt(r.state); render(true); }
   } catch (e) {
     if (e.code === 'noauth') { S.noauth = e.message; S.fam = null; LS.del('fam'); render(); }
+    else if (e.code === 'nofam') { forgetFamily(e.message); }
     else if (!e.code) { S.offline = true; render(true); }
     else { S.err = e.message; render(true); }
   }
@@ -231,6 +263,7 @@ async function flush() {
     adopt(r.state);
   } catch (e) {
     S.inflight = false;
+    if (e.code === 'nofam') { forgetFamily(e.message); return; }
     if (e.code) { S.pending = S.pending.filter(p => !batch.includes(p)); LS.set('pending', S.pending); toast('No se ha podido guardar: ' + e.message); refresh(); }
     else { S.offline = true; setTimeout(flush, 8000); }
   }
@@ -261,6 +294,28 @@ const IC = {
 const logoImg = (s, cls) => logoUrl(s.logo) ? `<img class="${cls || 'lg'}" src="${logoUrl(s.logo)}" alt="">` : isEmoji(s.logo) ? `<span class="emo">${esc(s.logo)}</span>` : '';
 
 /* ---------- vistas ---------- */
+function vWelcome() {
+  return `<div class="hero">
+    <div class="logo-wall">${['#4E9A2A', '#C94848', '#C48A1C', '#3D6FC2', '#1A8C93', '#1E8E57'].map((c, i) => `<span style="background:${c};width:${[54, 38, 70, 46, 30, 62][i]}px"></span>`).join('')}</div>
+    <h1>Cesta</h1>
+    <p>La lista de la compra de tu familia, compartida entre vuestros móviles.</p>
+    ${S.err ? `<p class="err">${esc(S.err)}</p>` : ''}
+    <div class="sheet" style="position:static;margin:0;max-width:440px;box-shadow:none">
+      <h3 style="margin-top:0">Empezar una lista nueva</h3>
+      <input class="in" id="wFam" placeholder="Nombre de la lista (ej.: Casa)" autocomplete="off" style="width:100%;margin-bottom:8px">
+      <input class="in" id="wYo" placeholder="Tu nombre" autocomplete="off" style="width:100%;margin-bottom:10px">
+      <button class="btn pri" data-act="wCreate" style="width:100%"${S.creating ? ' disabled' : ''}>${S.creating ? 'Creando…' : 'Crear nuestra lista'}</button>
+    </div>
+    <p style="font-size:14px">¿Ya tiene tu familia una lista? Pide que te envíen el enlace de invitación (Ajustes › Invitar) y ábrelo en este móvil.</p>
+  </div>`;
+}
+function inviteUrl() { return location.origin + location.pathname + '?f=' + (LS.get('token', '') || ''); }
+async function shareInvite() {
+  const url = inviteUrl(), t = `Te invito a nuestra lista de la compra «${F().nombre}». Ábrelo en el móvil: ${url}`;
+  try { if (navigator.share) { await navigator.share({ title: 'Cesta', text: t }); return; } } catch (_) { return; }
+  try { await navigator.clipboard.writeText(url); toast('Enlace copiado. Pégalo en WhatsApp.'); }
+  catch (_) { location.href = 'https://wa.me/?text=' + encodeURIComponent(t); }
+}
 function vNoAuth() {
   return `<div class="hero">
     <div class="logo-wall">${['#4E9A2A', '#C94848', '#C48A1C', '#3D6FC2', '#1A8C93', '#1E8E57'].map((c, i) => `<span style="background:${c};width:${[54, 38, 70, 46, 30, 62][i]}px"></span>`).join('')}</div>
@@ -338,9 +393,10 @@ function vSettings() {
     <div class="frame" style="--c:#3D6FC2"><span class="frame-t">Aspecto</span><div class="bricks">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([t, l]) => `<button class="b${LS.get('theme', 'auto') === t ? ' on' : ''}" style="--s:#3D6FC2" data-act="theme" data-v="${t}">${l}</button>`).join('')}</div><div class="bricks" style="margin-top:6px">${[[false, 'Colores sólidos'], [true, 'Colores suaves']].map(([v, l]) => `<button class="b${!!LS.get('soft', false) === v ? ' on' : ''}" style="--s:#3D6FC2" data-act="soft" data-v="${v ? 1 : ''}">${l}</button>`).join('')}</div></div>
     <div class="frame" style="--c:#C48A1C"><span class="frame-t">Tamaño</span><div class="bricks">${SIZES.map((k, i) => `<button class="b${Number(LS.get('k', 1.25)) === k ? ' on' : ''}" style="--s:#C48A1C;font-size:${Math.round(13 * k)}px;padding:${Math.round(6 * k)}px ${Math.round(10 * k)}px" data-act="size" data-v="${k}">${['A', 'A', 'A', 'A'][i]}</button>`).join('')}</div></div>
     <div class="frame" style="--c:var(--accent)"><span class="frame-t">Familia</span><div class="bricks">
-      ${f.hojaUrl ? `<a class="b" href="${esc(f.hojaUrl)}" target="_blank" rel="noopener">Abrir la hoja de cálculo</a>` : '<span class="b">En modo prueba no hay hoja</span>'}
+      ${SRV ? `<button class="b on" style="--s:var(--accent)" data-act="invite">📨 Invitar a alguien</button><button class="b" data-act="whoami">Soy: ${esc(LS.get('yo', '') || '¿?')}</button><button class="b" data-act="famRename">✎ Nombre: ${esc(f.nombre)}</button><button class="b" data-act="leave">${S.leaving ? '¿Seguro? Toca otra vez' : 'Salir de esta lista en este móvil'}</button>`
+        : f.hojaUrl ? `<a class="b" href="${esc(f.hojaUrl)}" target="_blank" rel="noopener">Abrir la hoja de cálculo</a>` : '<span class="b">En modo prueba no hay hoja</span>'}
       </div></div>
-  </div><p class="hint">Toca una persona, un súper o una tienda para cambiar su color, renombrarlo o quitarlo (✕ Quitar). Con + Nuevo añades más. Para que alguien más entre, añade su Gmail en la pestaña Config de la hoja.</p>`;
+  </div><p class="hint">Toca una persona, un súper o una tienda para cambiar su color, renombrarlo o quitarlo (✕ Quitar). Con + Nuevo añades más. ${SRV ? 'Para que alguien de tu familia entre, toca «Invitar a alguien» y mándale el enlace. Quien tenga el enlace puede ver y cambiar la lista, así que pásalo solo a los tuyos.' : 'Para que alguien más entre, añade su Gmail en la pestaña Config de la hoja.'}</p>`;
 }
 function vNav() {
   const n = listCount();
@@ -390,6 +446,14 @@ function vOverlay() {
     h += vVoz();
   } else if (S.sheet && S.sheet.type === 'clas') {
     h += vClas();
+  } else if (S.sheet && S.sheet.type === 'whoami') {
+    h += `<div class="scrim"${LS.get('yo', '') ? ' data-act="closeSheet"' : ''}><div class="sheet" data-stop="1"><h3>¿Quién eres?</h3>
+      <p class="hint" style="text-align:left;margin:0 0 10px">Así se sabe quién ha apuntado o comprado cada cosa.</p>
+      <div class="bricks" style="margin-bottom:12px">${personas().map(p => `<button class="b${LS.get('yo', '') === p.nombre ? ' on' : ''}" style="--s:${p.color}" data-act="iam" data-v="${esc(p.nombre)}">${esc(p.nombre)}</button>`).join('')}</div>
+      <div class="row"><input class="in" id="yoName" placeholder="Otra persona: tu nombre" enterkeyhint="done" autocomplete="off"><button class="btn pri" data-act="iamNew">Soy yo</button></div></div></div>`;
+  } else if (S.sheet && S.sheet.type === 'famRename') {
+    h += `<div class="scrim" data-act="closeSheet"><div class="sheet" data-stop="1"><h3>Nombre de la lista</h3>
+      <div class="row"><input class="in" id="famIn" value="${esc(f.nombre)}" enterkeyhint="done"><button class="btn pri" data-act="famSave">Guardar</button></div></div></div>`;
   } else if (S.sheet && S.sheet.type === 'rename') {
     h += `<div class="scrim" data-act="closeSheet"><div class="sheet" data-stop="1"><h3>Cambiar nombre</h3>
       <div class="row"><input class="in" id="renameIn" value="${esc(S.sheet.nombre)}" enterkeyhint="done"><button class="btn pri" data-act="saveRename">Guardar</button></div></div></div>`;
@@ -403,6 +467,7 @@ function renderNow(keep) {
   const app = document.getElementById('app');
   const sc = app.querySelector('.screen'); const y = sc ? sc.scrollTop : 0;
   if (S.noauth) { app.innerHTML = vNoAuth(); }
+  else if (SRV && S.welcome) { app.innerHTML = vWelcome(); }
   else if (!S.fam) { app.innerHTML = `<div class="hero"><h1>Cesta</h1><p>${S.offline ? 'Sin conexión. Lo intento de nuevo en unos segundos.' : 'Cargando la lista…'}</p>${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}</div>`; }
   else {
     const body = S.view === 'list' ? vList() : S.view === 'settings' ? vSettings() : vCatalog();
@@ -470,6 +535,7 @@ function vozAnalyze(text, mode) {
 }
 // Dentro de Google, «Dictar» va directo a la página de dictado (allí sí hay micrófono)
 function vozBtn(mode, label, style) {
+  if (SRV) return `<a class="mic" style="text-decoration:none;${style}" href="${esc(vozOutUrl(mode))}">${label}</a>`;
   if (GAS && F().appUrl) return `<a class="mic" target="_top" style="text-decoration:none;${style}" href="${esc(vozOutUrl(mode))}">${label}</a>`;
   return `<button class="mic" style="${style}" data-act="voz" data-v="${mode}">${label}</button>`;
 }
@@ -477,7 +543,7 @@ function vozOutUrl(mode) {
   const sh = mode ? { mode } : (S.sheet || {});
   // El catálogo va tras «#» (no sale del móvil): la página de dictado lo enseña mientras hablas
   const snap = cats().map(c => [c.nombre, c.color, act(F().productos).filter(p => p.categoriaId === c.id).map(p => { const r = inList(p.id); return r ? [p.nombre, (superById(r.superId) || {}).color || '#666', Number(r.cantidad) || 1] : [p.nombre]; })]);
-  return VOZ_URL + '?modo=' + (sh.mode || 'lista') + '&texto=' + encodeURIComponent(sh.text || '') + '&vuelta=' + encodeURIComponent(F().appUrl || '') + '&v=' + VOZ_V + '#d=' + encodeURIComponent(JSON.stringify(snap)) + '&s=' + encodeURIComponent(JSON.stringify(supers().map(x => x.nombre)));
+  return VOZ_URL + '?modo=' + (sh.mode || 'lista') + '&texto=' + encodeURIComponent(sh.text || '') + '&vuelta=' + encodeURIComponent(SRV ? location.origin + location.pathname : (F().appUrl || '')) + '&v=' + VOZ_V + '#d=' + encodeURIComponent(JSON.stringify(snap)) + '&s=' + encodeURIComponent(JSON.stringify(supers().map(x => x.nombre)));
 }
 // Al volver de la página de dictado, la URL trae ?dictado=…&modo=…
 let vozBack = null;
@@ -488,6 +554,14 @@ if (GAS && google.script.url) google.script.url.getLocation(loc => {
   try { google.script.history.replace(null, {}, ''); } catch (_) {}
   openVozBack();
 });
+if (SRV) {
+  const q = new URLSearchParams(location.search);
+  if (q.has('modo') || q.has('dictado')) {
+    vozBack = { mode: q.get('modo') === 'productos' ? 'productos' : 'lista', text: q.get('dictado') || '' };
+    ['modo', 'dictado'].forEach(k => q.delete(k));
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''));
+  }
+}
 function openVozBack() {
   if (!vozBack || !S.fam) return;
   const b = vozBack; vozBack = null;
@@ -696,6 +770,31 @@ document.addEventListener('click', e => {
     case 'editDone': S.editCat = false; render(true); break;
     case 'size': LS.set('k', Number(v)); applySize(Number(v)); render(true); break;
     case 'retry': S.noauth = ''; S.err = ''; render(); refresh(); break;
+    case 'wCreate': {
+      const fam = (document.getElementById('wFam').value || '').trim(), yo = cap((document.getElementById('wYo').value || '').trim());
+      if (!yo) { document.getElementById('wYo').focus(); toast('Escribe tu nombre'); return; }
+      S.creating = true; S.err = ''; render();
+      srvApi('create', { familia: cap(fam) || 'Casa', quien: yo }).then(r => {
+        LS.set('token', r.token); LS.set('yo', yo); S.welcome = false; S.creating = false; S.pending = []; LS.set('pending', []);
+        adopt(r.state); S.view = 'catalog'; render(); toast('¡Lista creada! Invita a tu familia desde Ajustes.');
+      }).catch(e => { S.creating = false; S.err = e.message; render(); });
+      return;
+    }
+    case 'invite': shareInvite(); break;
+    case 'whoami': S.sheet = { type: 'whoami' }; renderOverlay(); break;
+    case 'iam': LS.set('yo', v); S.user = { email: '', nombre: v }; S.sheet = null; render(true); toast('Hola, ' + v); break;
+    case 'iamNew': {
+      const n = cap((document.getElementById('yoName').value || '').trim()); if (!n) return;
+      const ex = personas().find(p => V.key(p.nombre) === V.key(n));
+      if (!ex) doOp({ op: 'upsertPersona', id: uid('pe'), nombre: n, color: PALETTE[personas().length % PALETTE.length] });
+      LS.set('yo', ex ? ex.nombre : n); S.user = { email: '', nombre: LS.get('yo', '') }; S.sheet = null; render(true); toast('Hola, ' + LS.get('yo', ''));
+      break;
+    }
+    case 'famRename': S.sheet = { type: 'famRename' }; renderOverlay(); break;
+    case 'famSave': { const n = (document.getElementById('famIn').value || '').trim(); if (n) doOp({ op: 'renameFamily', nombre: n }); S.sheet = null; render(true); break; }
+    case 'leave':
+      if (!S.leaving) { S.leaving = true; render(true); setTimeout(() => { S.leaving = false; render(true); }, 4000); return; }
+      S.leaving = false; forgetFamily(''); break;
     case 'view': S.editCat = false; S.view = v; S.pop = null; S.adding = null; render(); break;
     case 'closeSheet': if (el.classList.contains('scrim') && e.target !== el) return; stopRec(); S.sheet = (S.sheet && S.sheet.back) || null; renderOverlay(); break;
     case 'closePop': S.pop = null; render(true); break;
@@ -934,6 +1033,6 @@ document.addEventListener('touchmove', e => { if (drag && drag.list) e.preventDe
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 
-if (DEMO && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ((DEMO || SRV) && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 boot();
 })();

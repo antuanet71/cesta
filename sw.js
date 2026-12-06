@@ -1,6 +1,6 @@
-// Guarda la app para que abra sin cobertura. Los datos van siempre a Google.
-const CACHE = 'cesta-v4';
-const FILES = ['./', 'index.html', 'style.css', 'voz.js', 'app.js', 'manifest.json', 'icon-192.png',
+// Guarda la app para que abra sin cobertura. Los datos van siempre al servidor.
+const CACHE = 'cesta-v5';
+const FILES = ['./', 'index.html', 'style.css', 'voz.js', 'app.js', 'voz.html', 'manifest.json', 'icon-192.png',
   'logos/mercadona.png', 'logos/lidl.png', 'logos/aldi.png', 'logos/alimerka.png', 'logos/froiz.png', 'logos/gadis.png', 'logos/elcorte.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

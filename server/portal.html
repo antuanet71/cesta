@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mis apps</title>
+<meta name="theme-color" content="#1F7A55">
+<style>
+:root{--bg:#F4F6F2;--card:#fff;--ink:#17231d;--muted:#5d6b64;--line:#dfe5df}
+@media (prefers-color-scheme:dark){:root{--bg:#121815;--card:#1b2420;--ink:#e9efe9;--muted:#9fb0a7;--line:#2b3832}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:40px 16px 48px}
+h1{font-size:34px;letter-spacing:-.02em;margin:0 0 6px}
+p.lead{color:var(--muted);margin:0 0 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+a.app{display:flex;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;text-decoration:none;color:inherit;transition:transform .12s}
+a.app:active{transform:scale(.98)}
+.ic{width:56px;height:56px;border-radius:14px;flex:none;display:grid;place-items:center;font-size:30px}
+.ic img{width:56px;height:56px;border-radius:14px}
+b{display:block;font-size:18px}
+span.d{color:var(--muted);font-size:14px}
+footer{margin-top:36px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Mis apps</h1>
+  <p class="lead">Pequeñas aplicaciones para el día a día. Ábrelas en el móvil y, desde el menú de Chrome, elige «Instalar aplicación».</p>
+  <div class="grid">
+    <a class="app" href="cesta/"><span class="ic"><img src="cesta/icon-192.png" alt=""></span><span><b>Cesta</b><span class="d">La lista de la compra de la familia, compartida.</span></span></a>
+    <a class="app" href="https://antuanet71.github.io/ritmo-caco/"><span class="ic" style="background:#E8572A;color:#fff">🏃</span><span><b>Ritmo CACO</b><span class="d">Series de carrera con avisos de voz.</span></span></a>
+  </div>
+  <footer>Hecho con cariño, sin publicidad y sin recoger datos.</footer>
+</main>
+</body>
+</html>

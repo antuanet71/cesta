@@ -44,7 +44,8 @@ main{padding:14px 10px calc(20px + env(safe-area-inset-bottom,0px));display:flex
   var q = new URLSearchParams(location.search);
   var modo = q.get('modo') === 'productos' ? 'productos' : 'lista';
   var vuelta = q.get('vuelta') || '';
-  if (!/^https:\/\/script\.google\.com\/[^\s]*$/.test(vuelta)) vuelta = '';   // solo se vuelve a la app de la hoja
+  // solo se vuelve a la app de la hoja de Google o a la Cesta de esta misma web
+  if (!/^https:\/\/script\.google\.com\/[^\s]*$/.test(vuelta) && vuelta.indexOf(location.origin + '/') !== 0) vuelta = '';
   var mic = document.getElementById('mic'), est = document.getElementById('estado'), cat = document.getElementById('cat'), nuevosEl = document.getElementById('nuevos');
   document.getElementById('titulo').textContent = modo === 'lista' ? 'Lista' : 'Productos nuevos';
   var texto = q.get('texto') || '';   // lo dictado se guarda aquí; no se enseña

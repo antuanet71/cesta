@@ -64,3 +64,14 @@ Pega los nuevos `Code.gs` e `Index.html` y luego **Implementar › Gestionar imp
 - **Menús**: otra pestaña en la misma hoja.
 - **Google Chat**: un webhook del espacio de la familia en Config para recibir avisos.
 - **Cuándo hará falta**: con la pestaña Historial.
+
+## Versión para tu propia web (Dondominio u otro alojamiento con PHP)
+
+`python3 build_web.py` genera `dist/apps/` y `dist/apps-web.zip`:
+
+- `apps/index.html`: portada «Mis apps».
+- `apps/cesta/`: la app instalable. `api.php` guarda cada familia en `apps/cesta/datos/` (un archivo JSON por familia, con nombre secreto). No necesita base de datos.
+
+Para subirla: en el panel de Dondominio, Hosting › Gestor de archivos, entra en `public_html`, sube `apps-web.zip` y descomprímelo. Activa el certificado SSL gratuito del dominio (hace falta https para instalar la app y para el micrófono). La app queda en `https://tudominio/apps/cesta/`.
+
+Cada familia pulsa «Crear nuestra lista» y comparte el enlace de Ajustes › Invitar a alguien. Quien tiene el enlace entra en esa lista. Las familias no se ven entre sí.
