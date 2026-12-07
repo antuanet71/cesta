@@ -495,7 +495,7 @@ const isEmoji = l => !!l && !BRANDS[l] && /[^\x00-\x7F]/.test(l);
 const V = window.CestaVoz;
 /* ---------- aprender poco a poco (web propia): cada día se desbloquea una función ---------- */
 const MANUAL = 'https://antuanet71.github.io/cesta/manual/';
-const AUTOR = { nombre: 'Toño', web: 'https://acercate.pro/' };
+const AUTOR = { nombre: 'Toño', web: 'https://acercate.pro/apps/', texto: 'acercate.pro' };
 const LEVELS = [
   { k: 'base', t: 'Lo básico', d: 'Toca un producto del catálogo para apuntarlo (cada toque suma uno). En la Lista, toca lo que metes en el carro y sale tachado.', m: 'apuntar' },
   { k: 'pop', t: 'Para quién, en qué súper y cuántos', d: 'Mantén pulsado un producto (o tócalo dos veces) y elige persona, súper y cantidad. Cesta lo recuerda para la próxima vez.', m: 'ventanita' },
@@ -910,7 +910,7 @@ function vWelcome() {
     </div>
     <p style="font-size:14px">¿Ya tiene tu familia una lista? Pide que te envíen el enlace de invitación (Ajustes › Invitar) y ábrelo en este móvil.</p>
     <a class="btn ghost" href="https://antuanet71.github.io/cesta/manual/" target="_blank" rel="noopener" style="align-self:flex-start;text-decoration:none">📖 Ver cómo funciona</a>
-    <p style="font-size:13px">Hecha por <a href="${AUTOR.web}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${AUTOR.nombre}</a> · ${AUTOR.web.replace(/^https:\/\/|\/$/g, '')}</p>
+    <p style="font-size:13px">Hecha por <a href="${AUTOR.web}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${AUTOR.nombre}</a> · ${AUTOR.texto}</p>
   </div>`;
 }
 function inviteUrl() { return location.origin + location.pathname + '?f=' + (LS.get('token', '') || '') + '#k=' + (LS.get('key', '') || ''); }
@@ -1015,7 +1015,7 @@ function vSettings() {
       ${SRV ? `<button class="b on" style="--s:var(--accent)" data-act="invite">📨 Invitar a alguien</button><button class="b" data-act="whoami">Soy: ${esc(LS.get('yo', '') || '¿?')}</button><button class="b" data-act="famRename">✎ Nombre: ${esc(f.nombre)}</button><a class="b" href="https://antuanet71.github.io/cesta/manual/" target="_blank" rel="noopener">📖 Manual</a>${f.plantilla === 'mia' ? '<button class="b on" style="--s:var(--accent)" data-act="plantilla" data-v="">✓ Las familias nuevas empiezan con esta lista (toca para quitarlo)</button>' : ''}<button class="b" data-act="leave">${S.leaving ? '¿Seguro? Toca otra vez' : 'Salir de esta lista en este móvil'}</button>`
         : f.hojaUrl ? `<a class="b" href="${esc(f.hojaUrl)}" target="_blank" rel="noopener">Abrir la hoja de cálculo</a><button class="b" data-act="toWeb">🌐 Llevar esta lista a mi web</button>` : '<span class="b">En modo prueba no hay hoja</span>'}
       </div></div>
-    ${SRV ? `<p class="hint" style="margin:4px 0 0">Cesta · hecha por <a href="${AUTOR.web}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${AUTOR.nombre}</a> · <a href="${AUTOR.web}" target="_blank" rel="noopener" style="color:inherit">${AUTOR.web.replace(/^https:\/\/|\/$/g, '')}</a></p>` : ''}
+    ${SRV ? `<p class="hint" style="margin:4px 0 0">Cesta · hecha por <a href="${AUTOR.web}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${AUTOR.nombre}</a> · <a href="${AUTOR.web}" target="_blank" rel="noopener" style="color:inherit">${AUTOR.texto}</a></p>` : ''}
   </div><p class="hint">${can('tiendas') ? 'Toca una persona, un súper o una tienda para cambiar su color, renombrarlo o quitarlo (✕ Quitar). Con + Nuevo añades más. ' : ''}${SRV ? 'Para que alguien de tu familia entre, toca «Invitar a alguien» y mándale el enlace. Quien tenga el enlace puede ver y cambiar la lista, así que pásalo solo a los tuyos.' : 'Para que alguien más entre, añade su Gmail en la pestaña Config de la hoja.'}</p>`;
 }
 function vNav() {
