@@ -826,6 +826,7 @@ function vozApply() {
     let pid = o.pid;
     if (!pid) {
       pid = uid('p'); created++;
+      if (o.src && o.src.length) setTimeout(() => propLearn(o.src.filter(n => V.key(n) !== V.key(o.name)), pid), 0);
       const s0 = o.superId || (supers()[0] || {}).id || '';
       doOp({ op: 'addProduct', id: pid, nombre: cap(o.name), categoriaId: o.cat, superId: s0 });
     }
@@ -900,6 +901,11 @@ function propCandidatos(name, sin) {
   const kw = V.key(name).split(' ').filter(w => w.length > 2);
   return act(F().productos).filter(p => p.id !== sin && V.key(p.nombre).split(' ').some(w => kw.includes(w))).slice(0, 8);
 }
+function propBusca(q, sin) {
+  const k = V.key(q || ''); if (!k) return '';
+  const ps = act(F().productos).filter(p => p.id !== sin && (V.key(p.nombre).includes(k) || V.strip(p.nombre).includes(V.strip(q)))).slice(0, 12);
+  return ps.length ? ps.map(p => `<button class="ch" style="--c:${(superById(p.superId) || {}).color || 'var(--accent)'}" data-act="propEs" data-v="${p.id}">${esc(p.nombre)}</button>`).join('') : '<span class="hint" style="margin:0">No hay nada con ese nombre</span>';
+}
 function propLearn(names, pid) { const eq = F().menusEq || {}; names.forEach(n => { const k = V.key(n); if (k && eq[k] !== pid) doOp({ op: 'menusEq', k, pid }); }); }
 function vPropItem() {
   const sh = S.sheet, P = S.prop; if (!P) return '';
@@ -909,7 +915,10 @@ function vPropItem() {
   return `<div class="scrim" data-act="closeSheet"><div class="sheet" data-stop="1"><h3>${esc(names.join(', ') || o.name)}</h3>
     <p class="hint" style="text-align:left;margin:0 0 10px">${o.platos.length ? 'Para ' + esc(o.platos.join(', ')) + '. ' : ''}${cur ? `Lo he puesto como <b>${esc(cur.nombre)}</b>.` : 'No está en el catálogo.'} Lo que elijas aquí lo recordaré para la próxima vez.</p>
     ${cands.length ? `<p class="st" style="margin:0 0 6px;font-weight:800">${cur ? '¿Mejor otro?' : '¿Es alguno de estos?'}</p><div class="chips" style="margin-bottom:12px">${cands.map(p => `<button class="ch" style="--c:${(superById(p.superId) || {}).color || 'var(--accent)'}" data-act="propEs" data-v="${p.id}">${esc(p.nombre)}</button>`).join('')}</div>` : ''}
-    ${cur ? '' : `<p class="st" style="margin:0 0 6px;font-weight:800">Si es nuevo, ¿en qué categoría?</p><div class="chips" style="margin-bottom:12px">${cats().map(c => `<button class="ch${o.cat === c.id ? ' on' : ''}" style="--c:${c.color}" data-act="propCat" data-v="${c.id}">${esc(c.nombre)}</button>`).join('')}</div>`}
+    <input class="in" id="propQ" type="search" placeholder="Buscar otro en el catálogo (p. ej. bonito)" autocomplete="off" value="${esc(sh.q || '')}" style="width:100%;margin-bottom:8px">
+    <div class="chips" id="propRes" style="margin-bottom:12px">${propBusca(sh.q, sh.pid)}</div>
+    ${cur ? '' : `<p class="st" style="margin:0 0 6px;font-weight:800">Si es nuevo, ¿cómo lo llamo y en qué categoría?</p><input class="in" id="propNom" autocomplete="off" value="${esc(o.name)}" style="width:100%;margin-bottom:8px">`}
+    ${cur ? '' : `<div class="chips" style="margin-bottom:12px">${cats().map(c => `<button class="ch${o.cat === c.id ? ' on' : ''}" style="--c:${c.color}" data-act="propCat" data-v="${c.id}">${esc(c.nombre)}</button>`).join('')}</div>`}
     <div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-act="propNunca">🚫 No proponerlo nunca</button><span style="flex:1"></span><button class="btn ghost" data-act="propVez">${o.on ? 'Quitar esta vez' : 'Ponerlo'}</button><button class="btn pri" data-act="closeSheet">Listo</button></div></div></div>`;
 }
 function propOf(pid) { return S.prop && S.prop.by[pid]; }
@@ -930,7 +939,11 @@ function propApply() {
   const items = [];
   Object.values(S.prop.by).forEach(o => { if (o.on && o.guess && o.names) propLearn(o.names, o.pid); });
   Object.values(S.prop.by).forEach(o => { if (o.on && prodOf(o.pid)) items.push({ name: prodOf(o.pid).nombre, qty: o.qty, personaId: '', superId: '', skip: false, pid: o.pid, options: [], isNew: false, cat: '', guess: false, known: true }); });
-  S.prop.nuevos.forEach(o => { if (o.on) items.push({ name: o.name, qty: o.qty, personaId: '', superId: '', skip: false, pid: '', options: [], isNew: true, cat: o.cat, guess: !!o.cat }); });
+  S.prop.nuevos.forEach(o => {
+    const ex = o.on && V.match(o.name, F().productos).exact;
+    if (ex) { propLearn(o.names || [], ex.id); items.push({ name: ex.nombre, qty: o.qty, personaId: '', superId: '', skip: false, pid: ex.id, options: [], isNew: false, cat: '', guess: false, known: true }); o.on = false; }
+  });
+  S.prop.nuevos.forEach(o => { if (o.on) items.push({ src: o.names || [], name: o.name, qty: o.qty, personaId: '', superId: '', skip: false, pid: '', options: [], isNew: true, cat: o.cat, guess: !!o.cat }); });
   S.prop = null; LS.del('prop');
   if (!items.length) { render(true); return; }
   S.sheet = { type: 'voz', mode: 'lista', step: 'review', text: '', items };
@@ -1131,7 +1144,7 @@ document.addEventListener('click', e => {
       if (!S.leaving) { S.leaving = true; render(true); setTimeout(() => { S.leaving = false; render(true); }, 4000); return; }
       S.leaving = false; forgetFamily(''); break;
     case 'view': S.editCat = false; S.view = v; S.pop = null; S.adding = null; render(); break;
-    case 'closeSheet': if (el.classList.contains('scrim') && e.target !== el) return; stopRec(); S.sheet = (S.sheet && S.sheet.back) || null; renderOverlay(); break;
+    case 'closeSheet': { if (el.classList.contains('scrim') && e.target !== el) return; stopRec(); const wasProp = S.sheet && S.sheet.type === 'propItem'; S.sheet = (S.sheet && S.sheet.back) || null; if (wasProp) render(true); else renderOverlay(); break; }
     case 'closePop': S.pop = null; render(true); break;
     case 'setP': { const r = inList(S.pop.id), nv = r && r.personaId === v ? '' : v; itemOp({ personaId: nv }); doOp({ op: 'setProductPersona', productoId: S.pop.id, personaId: nv }); break; }
     case 'setS': itemOp({ superId: v }); doOp({ op: 'setProductSuper', productoId: S.pop.id, superId: v }); break;
@@ -1323,6 +1336,8 @@ document.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', placePop);
 document.addEventListener('input', e => {
+  if (e.target.id === 'propQ' && S.sheet) { S.sheet.q = e.target.value; const r = document.getElementById('propRes'); if (r) r.innerHTML = propBusca(S.sheet.q, S.sheet.pid); }
+  if (e.target.id === 'propNom' && S.sheet && S.prop) { const o = S.prop.nuevos[S.sheet.i]; if (o && e.target.value.trim()) { o.name = cap(e.target.value.trim()); propSave(); } }
   if (e.target.id === 'vozText' && S.sheet) { S.sheet.text = e.target.value; const a = document.getElementById('vozOut'); if (a) a.href = vozOutUrl(); }
   if (e.target.id === 'newName') {
     const h = document.getElementById('dupHint'); if (!h) return;

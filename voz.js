@@ -202,7 +202,7 @@ const CAT_SYN = {
 const FALLBACK = { fruta: 'verdura', verdura: 'fruta', farmacia: 'higiene', bebidas: 'despensa', panaderia: 'despensa', congelados: 'frescos', carne: 'frescos', pescado: 'frescos', bebe: 'higiene' };
 const CARNE = new Set(words('carne ternera cerdo pollo pechuga muslo contramuslo alita filete hamburguesa costilla solomillo higado chuleta conejo cordero cabrito picada carrillera secreto presa'));
 const EMBUTIDO = new Set(words('chorizo salchichon fuet lomo embuchado jamon york serrano pavo bacon beicon panceta salchicha mortadela morcilla sobrasada cecina'));
-const PESCADO = new Set(words('pescado merluza pescadilla salmon bacalao dorada lubina sardina boqueron trucha rape lenguado gallo emperador gamba langostino mejillon calamar sepia pulpo almeja berberecho'));
+const PESCADO = new Set(words('pescado atun bonito caballa anchoa sardinilla melva merluza pescadilla salmon bacalao dorada lubina sardina boqueron trucha rape lenguado gallo emperador gamba langostino mejillon calamar sepia pulpo almeja berberecho'));
 let PHRASES = null;
 function phrases() {
   if (PHRASES) return PHRASES;
