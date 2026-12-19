@@ -50,6 +50,7 @@ const SHOPS = {
 const EMOJIS = ['🛒', '🏪', '🍎', '🥦', '🐟', '🥩', '🥖', '🧀', '🥚', '🍷', '💊', '🧴', '🐶', '🌿'];
 const isEmoji = l => !!l && !BRANDS[l] && /[^\x00-\x7F]/.test(l);
 const V = window.CestaVoz;
+const MENUS_NO = ['aceite', 'sal', 'agua', 'ajo', 'huevo', 'pimienta', 'curry', 'curri', 'comino', 'orégano', 'pimentón', 'canela', 'romero', 'tomillo', 'laurel', 'cúrcuma', 'nuez moscada', 'especias', 'hierbas provenzales', 'cayena', 'jengibre en polvo'];
 /* ---------- aprender poco a poco (web propia): cada día se desbloquea una función ---------- */
 const MANUAL = 'https://antuanet71.github.io/cesta/manual/';
 const AUTOR = { nombre: 'Toño', web: 'https://acercate.pro/apps/', texto: 'acercate.pro' };
@@ -106,6 +107,9 @@ function applyOp(st, op, email) {
     case 'buy': { const r = row(op.productoId); if (r) Object.assign(r, { comprado: op.value ? now : '', actualizado: now, por: email }); break; }
     case 'addProduct': st.productos.push({ id: op.id, nombre: op.nombre, categoriaId: op.categoriaId, superId: op.superId, orden: st.productos.length + 1, activo: true }); break;
     case 'setProductSuper': { const p = st.productos.find(x => x.id === op.productoId); if (p) p.superId = op.superId; break; }
+    case 'menusEqAll': st.menusEq = {}; break;
+    case 'menusEq': { st.menusEq = st.menusEq || {}; if (op.pid) st.menusEq[op.k] = op.pid; else delete st.menusEq[op.k]; break; }
+    case 'menusNo': { const l = st.menusNo || MENUS_NO.slice(); st.menusNo = op.on ? (l.includes(op.w) ? l : l.concat(op.w)) : l.filter(x => x !== op.w); break; }
     case 'setProductPersona': { const p = st.productos.find(x => x.id === op.productoId); if (p) p.personaId = op.personaId || ''; break; }
     case 'moveProduct': { const p = st.productos.find(x => x.id === op.productoId); if (p) p.categoriaId = op.categoriaId; break; }
     case 'renameProduct': { const p = st.productos.find(x => x.id === op.productoId); if (p && op.nombre) p.nombre = op.nombre; break; }
@@ -345,7 +349,7 @@ function boot() {
     readPropHash();
     readImportHash();
     if (km) history.replaceState(null, '', location.pathname + location.search);
-    window.addEventListener('hashchange', () => { if (readPropHash()) { S.prop = null; render(); return; } if (readImportHash() && S.fam && !S.sheet) { S.sheet = { type: 'importConfirm' }; renderOverlay(); } });
+    window.addEventListener('hashchange', () => { if (readPropHash()) { S.prop = null; S.view = 'catalog'; if (S.sheet && S.sheet.type === 'learn') S.sheet = null; if (S.fam) propBuild(); render(); return; } if (readImportHash() && S.fam && !S.sheet) { S.sheet = { type: 'importConfirm' }; renderOverlay(); } });
     if (!LS.get('token', '')) { S.welcome = true; S.fam = null; render(); return; }
   }
   render(); refresh();
@@ -570,6 +574,7 @@ function vSettings() {
     ${can('tiendas') ? `<div class="frame" style="--c:#7A5BD6"><span class="frame-t">Personas</span><div class="bricks">${ps}${adder('personas', 'Nombre')}</div></div>
     <div class="frame" style="--c:#1E8E57"><span class="frame-t">Supermercados y tiendas</span><div class="bricks">${ss}${brandBricks}${adder('supers', 'Otro súper')}</div></div>` : ''}
     ${can('organizar') ? `<div class="frame" style="--c:#C94848"><span class="frame-t">Catálogo</span><div class="bricks"><button class="b" data-act="editCat">Organizar: mover, quitar y añadir categorías</button></div></div>` : ''}
+    ${SRV ? `<div class="frame" style="--c:var(--hi)"><span class="frame-t">Desde Menús: nunca proponer</span><div class="bricks">${noMenus().map(w => `<button class="b" data-act="noMenusQuitar" data-v="${esc(w)}">${esc(w)}<span class="pl">✕</span></button>`).join('')}${adder('menusNo', 'Ej.: vinagre')}</div>${Object.keys(f.menusEq || {}).length ? `<div class="bricks" style="margin-top:6px"><button class="b" data-act="olvidarEq">Olvidar ${Object.keys(f.menusEq).length} equivalencia${Object.keys(f.menusEq).length === 1 ? '' : 's'} aprendida${Object.keys(f.menusEq).length === 1 ? '' : 's'}</button></div>` : ''}</div>` : ''}
     <div class="frame" style="--c:#3D6FC2"><span class="frame-t">Aspecto</span><div class="bricks">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([t, l]) => `<button class="b${LS.get('theme', 'auto') === t ? ' on' : ''}" style="--s:#3D6FC2" data-act="theme" data-v="${t}">${l}</button>`).join('')}</div><div class="bricks" style="margin-top:6px">${[[false, 'Colores sólidos'], [true, 'Colores suaves']].map(([v, l]) => `<button class="b${!!LS.get('soft', false) === v ? ' on' : ''}" style="--s:#3D6FC2" data-act="soft" data-v="${v ? 1 : ''}">${l}</button>`).join('')}</div></div>
     <div class="frame" style="--c:#C48A1C"><span class="frame-t">Tamaño</span><div class="bricks">${SIZES.map((k, i) => `<button class="b${Number(LS.get('k', 1.25)) === k ? ' on' : ''}" style="--s:#C48A1C;font-size:${Math.round(13 * k)}px;padding:${Math.round(6 * k)}px ${Math.round(10 * k)}px" data-act="size" data-v="${k}">${['A', 'A', 'A', 'A'][i]}</button>`).join('')}</div></div>
     <div class="frame" style="--c:var(--accent)"><span class="frame-t">Familia</span><div class="bricks">
@@ -625,6 +630,8 @@ function vOverlay() {
       <div class="row"><input class="in" id="nsName" placeholder="Otro: nombre" enterkeyhint="done" autocomplete="off"><button class="btn pri" data-act="nsSave">Añadir</button></div></div></div>`;
   } else if (S.sheet && S.sheet.type === 'voz') {
     h += vVoz();
+  } else if (S.sheet && S.sheet.type === 'propItem') {
+    h += vPropItem();
   } else if (S.sheet && S.sheet.type === 'clas') {
     h += vClas();
   } else if (S.sheet && S.sheet.type === 'whoami') {
@@ -847,44 +854,81 @@ function readPropHash() {
 }
 function propBuild() {
   const raw = LS.get('prop', null), f = F(); if (!raw || !f) return;
-  if (raw.state) { const st0 = raw.state; delete raw.state; S.prop = { de: raw.de, vuelta: raw.vuelta, by: st0.by || {}, nuevos: st0.nuevos || [], saved: raw }; Object.keys(S.prop.by).forEach(k => { if (!prodOf(k)) delete S.prop.by[k]; }); return; }
-  const by = {}, nuevos = [];
+  if (raw.state) { const st0 = raw.state; delete raw.state; S.prop = { de: raw.de, vuelta: raw.vuelta, by: st0.by || {}, nuevos: st0.nuevos || [], fuera: st0.fuera || 0, saved: raw }; Object.keys(S.prop.by).forEach(k => { if (!prodOf(k)) delete S.prop.by[k]; }); return; }
+  const by = {}, nuevos = [], eq = f.menusEq || {}; let fuera = 0;
   raw.items.forEach(i => {
-    const m = V.match(i.n, f.productos);
-    const p = m.exact || (m.options.length ? m.options[0] : null);
+    i = Object.assign({}, i, { n: limpiaProp(i.n) || i.n });
+    if (esNoMenus(i.n)) { fuera++; return; }
+    const k0 = V.key(i.n), pe = eq[k0] && prodOf(eq[k0]) && prodOf(eq[k0]).activo !== false ? prodOf(eq[k0]) : null;
+    let m = pe ? { exact: pe, options: [] } : V.match(i.n, f.productos);
+    // «Tomate rojo», «Lechuga iceberg»: si no hay nada, se prueba quitando palabras del final
+    if (!m.exact && !m.options.length) { const w = i.n.trim().split(/\s+/); for (let n = w.length - 1; n >= 1 && !m.options.length; n--) { const m2 = V.match(w.slice(0, n).join(' '), f.productos); if (m2.exact) m = { exact: null, options: [m2.exact] }; } }
+    // solo se adivina si el producto del catálogo está dentro del ingrediente («Pimiento verde» → Pimiento), no al revés («Tomate» ≠ Tomate frito)
+    const kwi = V.key(i.n).split(' '), dentro = q => V.key(q.nombre).split(' ').every(w => kwi.includes(w));
+    const p = m.exact || m.options.find(dentro) || null;
     if (p) {
-      const o = by[p.id] || (by[p.id] = { pid: p.id, qty: 0, on: !inList(p.id), platos: [], guess: !m.exact, names: [] });
+      const o = by[p.id] || (by[p.id] = { pid: p.id, qty: 0, on: !inList(p.id), platos: [], guess: false, names: [] });
+      if (!m.exact) o.guess = true;
       o.qty += i.q; i.p.forEach(x => { if (!o.platos.includes(x)) o.platos.push(x); }); o.names.push(i.n);
     } else {
       const k = V.key ? V.key(i.n) : i.n.toLowerCase();
       let o = nuevos.find(x => (V.key ? V.key(x.name) : x.name.toLowerCase()) === k);
-      if (!o) { const c = V.classify(i.n, cats(), f.productos); o = { name: cap(i.n), qty: 0, on: true, platos: [], cat: c.cat ? c.cat.id : '' }; nuevos.push(o); }
+      if (!o) { const c = V.classify(i.n, cats(), f.productos), pc = c.cat ? null : propCandidatos(i.n)[0]; o = { name: cap(i.n), qty: 0, on: true, platos: [], cat: c.cat ? c.cat.id : pc ? pc.categoriaId : '', names: [] }; nuevos.push(o); }
+      if (!o.names.includes(i.n)) o.names.push(i.n);
       o.qty += i.q; i.p.forEach(x => { if (!o.platos.includes(x)) o.platos.push(x); });
     }
   });
   // por defecto 1 unidad: la cantidad de una receta (gramos) no es la de la compra
   Object.values(by).forEach(o => { o.qty = 1; });
   nuevos.forEach(o => { o.qty = 1; });
-  S.prop = { de: raw.de, vuelta: raw.vuelta, by, nuevos, saved: raw };
+  S.prop = { de: raw.de, vuelta: raw.vuelta, by, nuevos, fuera, saved: raw };
   propSave();
 }
-function propSave() { if (S.prop) LS.set('prop', Object.assign({}, S.prop.saved, { state: { by: S.prop.by, nuevos: S.prop.nuevos } })); }
+function propSave() { if (S.prop) LS.set('prop', Object.assign({}, S.prop.saved, { state: { by: S.prop.by, nuevos: S.prop.nuevos, fuera: S.prop.fuera } })); }
+// «Tomate rojo» → Tomate: fuera colores y estados que no cambian lo que se compra
+function limpiaProp(n) {
+  return String(n).replace(/\(.*?\)/g, ' ').replace(/\b(roj[oa]s?|amarill[oa]s?|morad[oa]s?|blanc[oa]s?|fresc[oa]s?|natural|firme|maduro?s?|cocid[oa]s?|sec[oa]s?|en polvo|al natural|en lata|de bote|troceado?s?|picad[oa]s?|rallad[oa]s?)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+}
+// Lo que nunca se propone desde Menús (lo hay siempre en casa). Cada familia puede cambiar la lista en Ajustes.
+const noMenus = () => (F() && F().menusNo) || MENUS_NO;
+function esNoMenus(n) {
+  const kw = V.key(n).split(' ');
+  return noMenus().some(w => { const nw = V.key(w).split(' ').filter(Boolean); return nw.length && nw.every(x => kw.includes(x)); });
+}
+// Productos del catálogo que se parecen a un ingrediente: comparten alguna palabra («pechuga de pollo» → Filete de pollo)
+function propCandidatos(name, sin) {
+  const kw = V.key(name).split(' ').filter(w => w.length > 2);
+  return act(F().productos).filter(p => p.id !== sin && V.key(p.nombre).split(' ').some(w => kw.includes(w))).slice(0, 8);
+}
+function propLearn(names, pid) { const eq = F().menusEq || {}; names.forEach(n => { const k = V.key(n); if (k && eq[k] !== pid) doOp({ op: 'menusEq', k, pid }); }); }
+function vPropItem() {
+  const sh = S.sheet, P = S.prop; if (!P) return '';
+  const o = sh.pid ? P.by[sh.pid] : P.nuevos[sh.i]; if (!o) return '';
+  const names = o.names || [], cur = sh.pid ? prodOf(sh.pid) : null;
+  const cands = propCandidatos(names.join(' ') || o.name, sh.pid);
+  return `<div class="scrim" data-act="closeSheet"><div class="sheet" data-stop="1"><h3>${esc(names.join(', ') || o.name)}</h3>
+    <p class="hint" style="text-align:left;margin:0 0 10px">${o.platos.length ? 'Para ' + esc(o.platos.join(', ')) + '. ' : ''}${cur ? `Lo he puesto como <b>${esc(cur.nombre)}</b>.` : 'No está en el catálogo.'} Lo que elijas aquí lo recordaré para la próxima vez.</p>
+    ${cands.length ? `<p class="st" style="margin:0 0 6px;font-weight:800">${cur ? '¿Mejor otro?' : '¿Es alguno de estos?'}</p><div class="chips" style="margin-bottom:12px">${cands.map(p => `<button class="ch" style="--c:${(superById(p.superId) || {}).color || 'var(--accent)'}" data-act="propEs" data-v="${p.id}">${esc(p.nombre)}</button>`).join('')}</div>` : ''}
+    ${cur ? '' : `<p class="st" style="margin:0 0 6px;font-weight:800">Si es nuevo, ¿en qué categoría?</p><div class="chips" style="margin-bottom:12px">${cats().map(c => `<button class="ch${o.cat === c.id ? ' on' : ''}" style="--c:${c.color}" data-act="propCat" data-v="${c.id}">${esc(c.nombre)}</button>`).join('')}</div>`}
+    <div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-act="propNunca">🚫 No proponerlo nunca</button><span style="flex:1"></span><button class="btn ghost" data-act="propVez">${o.on ? 'Quitar esta vez' : 'Ponerlo'}</button><button class="btn pri" data-act="closeSheet">Listo</button></div></div></div>`;
+}
 function propOf(pid) { return S.prop && S.prop.by[pid]; }
 function propCount() { return S.prop ? Object.values(S.prop.by).filter(o => o.on).length + S.prop.nuevos.filter(o => o.on).length : 0; }
 function vPropBar() {
   if (!S.prop) return '';
   const n = propCount(), ya = Object.values(S.prop.by).filter(o => inList(o.pid)).length;
-  return `<div class="propbar"><div class="pt">🍽 <b>Compra propuesta desde ${esc(S.prop.de)}</b><span>Lo que está en amarillo es lo que hace falta. Toca un producto para quitarlo o volver a ponerlo.${ya ? ` ${ya} ya ${ya === 1 ? 'estaba' : 'estaban'} en la lista.` : ''}</span></div>
+  return `<div class="propbar"><div class="pt">🍽 <b>Compra propuesta desde ${esc(S.prop.de)}</b><span>Lo que está en amarillo es lo que hace falta. Toca un producto para quitarlo o volver a ponerlo; mantenlo pulsado para cambiarlo por otro o no proponerlo nunca.${S.prop.fuera ? ` ${S.prop.fuera} de despensa (aceite, especias…) no los propongo.` : ''}${ya ? ` ${ya} ya ${ya === 1 ? 'estaba' : 'estaban'} en la lista.` : ''}</span></div>
     <div class="row">${S.prop.vuelta ? `<a class="btn ghost" href="${esc(S.prop.vuelta)}">‹ ${esc(S.prop.de)}</a>` : ''}<span style="flex:1"></span><button class="btn ghost" data-act="propNo">Descartar</button><button class="btn pri" data-act="propOk"${n ? '' : ' disabled'}>✓ Apuntar ${n}</button></div></div>`;
 }
 function vPropNew() {
   if (!S.prop || !S.prop.nuevos.length) return '';
-  return `<div class="frame" style="--c:var(--hi)"><span class="frame-t">No están en el catálogo</span><div class="bricks">${S.prop.nuevos.map((o, i) => `<button class="b${o.on ? ' dic' : ' dicno'}" data-act="propNew" data-v="${i}" title="${esc(o.platos.join(', '))}">${esc(o.name)}<span class="pl">${o.on ? '✓' : '+'}</span></button>`).join('')}</div></div>`;
+  return `<div class="frame" style="--c:var(--hi)"><span class="frame-t">No están en el catálogo · toca para decidir</span><div class="bricks">${S.prop.nuevos.map((o, i) => `<button class="b${o.on ? ' dic' : ' dicno'}" data-act="propItem" data-i="${i}" title="${esc(o.platos.join(', '))}">${esc(o.name)}<span class="pl">${o.on ? '✓' : '+'}</span></button>`).join('')}</div></div>`;
 }
 function propEnd() { S.prop = null; LS.del('prop'); render(true); }
 function propApply() {
   if (!S.prop) return;
   const items = [];
+  Object.values(S.prop.by).forEach(o => { if (o.on && o.guess && o.names) propLearn(o.names, o.pid); });
   Object.values(S.prop.by).forEach(o => { if (o.on && prodOf(o.pid)) items.push({ name: prodOf(o.pid).nombre, qty: o.qty, personaId: '', superId: '', skip: false, pid: o.pid, options: [], isNew: false, cat: '', guess: false, known: true }); });
   S.prop.nuevos.forEach(o => { if (o.on) items.push({ name: o.name, qty: o.qty, personaId: '', superId: '', skip: false, pid: '', options: [], isNew: true, cat: o.cat, guess: !!o.cat }); });
   S.prop = null; LS.del('prop');
@@ -963,6 +1007,7 @@ document.addEventListener('pointerdown', e => {
     clearTimeout(tapT); tapT = null;
     // En la Lista: al mantener pulsado el producto se "levanta"; si lo sueltas sin moverlo
     // se abre persona/súper/cantidad, y si lo arrastras puedes llevarlo a otro súper
+    if (propOf(bid) && !b.dataset.buy) { S.sheet = { type: 'propItem', pid: bid }; renderOverlay(); try { navigator.vibrate && navigator.vibrate(15); } catch (_) {} return; }
     if (!can('pop')) { lpFired = false; return; }
     if (b.dataset.buy && can('ordenar')) { b.classList.add('lift'); drag = { pid: bid, el: b, x0, y0, started: false, id: pid0, list: true }; }
     else openItemPop(p);
@@ -1135,6 +1180,7 @@ document.addEventListener('click', e => {
     case 'addOk': {
       const k = el.dataset.k, inp = document.getElementById('new-' + k), nm = inp.value.trim();
       S.adding = null;
+      if (k === 'menusNo') { if (nm) doOp({ op: 'menusNo', w: nm.toLowerCase(), on: true }); else render(true); break; }
       if (nm) {
         const used = act(f[k]).map(x => x.color), color = PALETTE.find(c => !used.includes(c)) || PALETTE[0];
         const shop = k === 'supers' ? Object.keys(SHOPS).find(x => V.key(SHOPS[x].n) === V.key(nm)) : null;
@@ -1186,7 +1232,27 @@ document.addEventListener('click', e => {
     case 'vozNew': { const o = S.sheet.items[Number(el.dataset.i)]; o.pid = ''; o.isNew = true; renderOverlay(); break; }
     case 'vozCat': { const o = S.sheet.items[Number(el.dataset.i)]; o.cat = v; o.guess = false; renderOverlay(); break; }
     case 'vozOk': vozApply(); break;
-    case 'propNew': { const o = S.prop && S.prop.nuevos[Number(v)]; if (o) { o.on = !o.on; propSave(); render(true); } break; }
+    case 'propItem': S.sheet = { type: 'propItem', i: Number(el.dataset.i) }; renderOverlay(); break;
+    case 'propEs': {
+      const sh = S.sheet, P = S.prop, o = sh.pid ? P.by[sh.pid] : P.nuevos[sh.i]; if (!o) break;
+      const names = o.names && o.names.length ? o.names : [o.name];
+      if (sh.pid) delete P.by[sh.pid]; else P.nuevos.splice(sh.i, 1);
+      const t = P.by[v] || (P.by[v] = { pid: v, qty: 1, on: true, platos: [], guess: false, names: [] });
+      t.on = true; o.platos.forEach(x => { if (!t.platos.includes(x)) t.platos.push(x); }); names.forEach(n => { if (!t.names.includes(n)) t.names.push(n); });
+      propLearn(names, v); propSave(); S.sheet = null; render(true); toast(`Apuntado: ${names.join(', ')} = ${prodOf(v).nombre}`); break;
+    }
+    case 'propCat': { const o = S.prop.nuevos[S.sheet.i]; if (o) { o.cat = v; o.on = true; propSave(); S.sheet = null; render(true); } break; }
+    case 'propVez': { const sh = S.sheet, o = sh.pid ? S.prop.by[sh.pid] : S.prop.nuevos[sh.i]; if (o) { o.on = !o.on; propSave(); } S.sheet = null; render(true); break; }
+    case 'propNunca': {
+      const sh = S.sheet, P = S.prop, o = sh.pid ? P.by[sh.pid] : P.nuevos[sh.i]; if (!o) break;
+      const names = o.names && o.names.length ? o.names : [o.name];
+      names.forEach(n => doOp({ op: 'menusNo', w: n.toLowerCase(), on: true }));
+      if (sh.pid) delete P.by[sh.pid]; else P.nuevos.splice(sh.i, 1);
+      P.fuera = (P.fuera || 0) + names.length; propSave(); S.sheet = null; render(true);
+      toast(`${names.join(', ')}: no lo propondré más`, () => names.forEach(n => doOp({ op: 'menusNo', w: n.toLowerCase(), on: false }))); break;
+    }
+    case 'noMenusQuitar': doOp({ op: 'menusNo', w: v, on: false }); toast(`«${v}» se podrá proponer otra vez`); break;
+    case 'olvidarEq': doOp({ op: 'menusEqAll' }); toast('Equivalencias olvidadas'); break;
     case 'propNo': propEnd(); toast('Propuesta descartada'); break;
     case 'propOk': propApply(); break;
     case 'clasificar': clasificar(); break;
