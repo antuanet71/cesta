@@ -1,14 +1,14 @@
-:root{
+:root{--hi:#E0A100;
   --k:1.25;
   --bg:#F4F6F2; --surface:#FFFFFF; --ink:#15302A; --muted:#62736C; --line:#DCE3DD;
   --accent:#1F7A55; --accent-ink:#FFFFFF; --brick:#FFFFFF; --danger:#C8372D;
   --font:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   color-scheme:light;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--hi:#F2B92B;
   --bg:#111D19; --surface:#16231F; --ink:#E6EFEA; --muted:#9AB0A7; --line:#2A3B35;
   --accent:#4CC08D; --accent-ink:#0B1A14; --brick:#1C2B26; color-scheme:dark}}
-:root[data-theme="dark"]{
+:root[data-theme="dark"]{--hi:#F2B92B;
   --bg:#111D19; --surface:#16231F; --ink:#E6EFEA; --muted:#9AB0A7; --line:#2A3B35;
   --accent:#4CC08D; --accent-ink:#0B1A14; --brick:#1C2B26; color-scheme:dark}
 *{box-sizing:border-box}
@@ -147,3 +147,15 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .err{color:var(--danger);font-weight:700;font-size:calc(13px*var(--k))}
 .demo-tag{font-size:calc(11px*var(--k));font-weight:800;color:#fff;background:#C48A1C;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* propuesta de compra desde Menús: amarillo como al dictar */
+.b.dic{outline:3px solid var(--hi);outline-offset:1px}
+.b.dic[data-q]::after{content:attr(data-q);position:absolute;top:-9px;right:-8px;background:var(--hi);color:#1b1b1b;font-size:11px;font-weight:800;border-radius:8px;padding:0 5px;line-height:16px}
+.b.dic .pl{color:var(--hi)}
+.b.on.dic .pl{color:inherit}
+.b.dicno{opacity:.75}
+.propbar{border:2px solid var(--hi);border-radius:12px;background:var(--surface);padding:10px 12px;margin:0 2px 14px;position:sticky;top:0;z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.propbar .pt{display:flex;flex-direction:column;gap:3px;font-size:calc(14px*var(--k));margin-bottom:8px}
+.propbar .pt span{font-size:calc(12px*var(--k));color:var(--muted)}
+.propbar .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.propbar a.btn{text-decoration:none}

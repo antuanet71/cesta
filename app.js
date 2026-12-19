@@ -342,9 +342,10 @@ function boot() {
     if (t && t !== LS.get('token', '')) { ['fam', 'pending', 'yo', 'conf', 'key'].forEach(x => LS.del(x)); LS.set('token', t); S.fam = null; S.pending = []; S.conf = null; }
     if (t && k && k !== LS.get('key', '')) { LS.set('key', k); LS.del('conf'); S.conf = null; S.needKey = false; }
     if (q.has('f')) { q.delete('f'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); }
+    readPropHash();
     readImportHash();
     if (km) history.replaceState(null, '', location.pathname + location.search);
-    window.addEventListener('hashchange', () => { if (readImportHash() && S.fam && !S.sheet) { S.sheet = { type: 'importConfirm' }; renderOverlay(); } });
+    window.addEventListener('hashchange', () => { if (readPropHash()) { S.prop = null; render(); return; } if (readImportHash() && S.fam && !S.sheet) { S.sheet = { type: 'importConfirm' }; renderOverlay(); } });
     if (!LS.get('token', '')) { S.welcome = true; S.fam = null; render(); return; }
   }
   render(); refresh();
@@ -362,6 +363,7 @@ function adopt(state) {
   S.pending.forEach(p => applyOp(st, p.op, S.user && S.user.email));
   S.fam = st; LS.set('fam', st);
   if (vozBack) setTimeout(openVozBack, 0);
+  if (LS.get('prop', null) && !S.prop) { S.view = 'catalog'; propBuild(); }
   if (SRV) setTimeout(checkLearn, 400);
 }
 async function refresh() {
@@ -494,7 +496,9 @@ function syncDot() {
 }
 function brickCatalog(p) {
   const r = inList(p.id);
-  const sel = (S.pop && S.pop.type === 'item' && S.pop.id === p.id ? ' sel' : '') + (S.flash === p.id ? ' flash' : '');
+  const pr = !S.editCat && propOf(p.id);
+  const sel = (S.pop && S.pop.type === 'item' && S.pop.id === p.id ? ' sel' : '') + (S.flash === p.id ? ' flash' : '') + (pr && pr.on ? ' dic' : pr ? ' dicno' : '');
+  if (pr) return `<button class="b${r ? ' on' : ''}${sel}"${r ? ` style="--s:${(superById(r.superId) || { color: '#666' }).color};--t:${ink((superById(r.superId) || { color: '#666' }).color)}"` : ''} data-pid="${p.id}"${pr.on && pr.qty > 1 ? ` data-q="×${pr.qty}"` : ''} title="${esc(pr.platos.join(', '))}">${esc(p.nombre)}${r && Number(r.cantidad) > 1 ? `<span class="q">${r.cantidad}</span>` : ''}<span class="pl">${pr.on ? '✓' : '+'}</span></button>`;
   if (S.editCat) return `<span class="b kill${S.flash === p.id ? ' flash' : ''}" data-pid="${p.id}"><span class="grip">⠿</span>${esc(p.nombre)}<button class="pl x" data-kill="${p.id}" aria-label="Quitar ${esc(p.nombre)}">✕</button></span>`;
   if (!r) return `<button class="b${sel}" data-pid="${p.id}">${esc(p.nombre)}<span class="pl">+</span></button>`;
   const s = superById(r.superId) || { color: '#666' }, pe = personaById(r.personaId);
@@ -502,7 +506,7 @@ function brickCatalog(p) {
 }
 function vCatalog() {
   const f = F();
-  let h = `<div class="top"><span class="fam-btn"><span class="fam-name">${esc(f.nombre)}</span>${DEMO ? '<span class="demo-tag">PRUEBA</span>' : ''}</span>${S.editCat ? '<button class="btn pri" data-act="editDone">Terminar</button>' : `<span class="count">${syncDot()}${listCount()} en la lista${listCount() && can('desmarcar') ? '<button class="mic clr" data-act="clearMarks" aria-label="Desmarcar todo">✕ Todo</button>' : ''}${can('dictar') ? vozBtn('lista', '🎤 Dictar', '') : ''}</span>`}</div>${S.editCat ? `<div class="tools">${vozBtn('productos', '🎤 Dictar productos nuevos', 'margin:0')}<button class="mic" style="margin:0" data-act="clasificar">Clasificar en categorías</button></div><p class="hint" style="margin:0 0 12px;text-align:left">Toca un producto o el nombre de una categoría (✎) para cambiarle el nombre. Arrastra un producto a otra categoría para moverlo. Toca ✕ para quitarlo. Ordena las categorías con ▲ ▼.</p>` : ''}<div class="frames">`;
+  let h = `<div class="top"><span class="fam-btn"><span class="fam-name">${esc(f.nombre)}</span>${DEMO ? '<span class="demo-tag">PRUEBA</span>' : ''}</span>${S.editCat ? '<button class="btn pri" data-act="editDone">Terminar</button>' : `<span class="count">${syncDot()}${listCount()} en la lista${listCount() && can('desmarcar') ? '<button class="mic clr" data-act="clearMarks" aria-label="Desmarcar todo">✕ Todo</button>' : ''}${can('dictar') ? vozBtn('lista', '🎤 Dictar', '') : ''}</span>`}</div>${S.editCat ? `<div class="tools">${vozBtn('productos', '🎤 Dictar productos nuevos', 'margin:0')}<button class="mic" style="margin:0" data-act="clasificar">Clasificar en categorías</button></div><p class="hint" style="margin:0 0 12px;text-align:left">Toca un producto o el nombre de una categoría (✎) para cambiarle el nombre. Arrastra un producto a otra categoría para moverlo. Toca ✕ para quitarlo. Ordena las categorías con ▲ ▼.</p>` : ''}${S.editCat ? '' : vPropBar()}<div class="frames">${S.editCat ? '' : vPropNew()}`;
   act(f.categorias.map(c => Object.assign({ activo: true }, c))).forEach(c => {
     const ps = act(f.productos).filter(p => p.categoriaId === c.id);
     h += `<div class="frame cat" data-cat="${c.id}" style="--c:${c.color}"><span class="frame-t">${S.editCat ? `<button class="mv" style="padding:0" data-act="clasRename" data-k="categorias" data-id="${c.id}">${esc(c.nombre)} ✎</button>` : esc(c.nombre)}</span>${S.editCat ? `<span class="frame-r"><button class="mv" data-act="catMove" data-id="${c.id}" data-v="-1" aria-label="Subir">▲</button><button class="mv" data-act="catMove" data-id="${c.id}" data-v="1" aria-label="Bajar">▼</button></span>` : ps.some(p => inList(p.id)) && can('desmarcar') ? `<span class="frame-r"><button class="mv" data-act="clearMarks" data-id="${c.id}" aria-label="Desmarcar ${esc(c.nombre)}">✕ desmarcar</button></span>` : ''}<div class="bricks">${ps.map(brickCatalog).join('')}<button class="b dash" data-act="newProduct" data-cat="${c.id}">Nuevo</button></div></div>`;
@@ -543,7 +547,7 @@ function vLearn() {
 }
 // Al abrir la app, si hoy se ha desbloqueado algo, se cuenta
 function checkLearn() {
-  if (!SRV || !S.fam || S.sheet || S.welcome) return;
+  if (!SRV || !S.fam || S.sheet || S.welcome || S.prop) return;
   const n = learnLevel();
   if (LS.get('visto', -1) < n && !LS.get('todo', false)) { S.sheet = { type: 'learn', n }; renderOverlay(); }
 }
@@ -829,6 +833,66 @@ function vozApply() {
   S.sheet = null; renderOverlay();
   toast(lista ? `${added} apuntado${added === 1 ? '' : 's'} en la lista${created ? ` (${created} nuevo${created === 1 ? '' : 's'} en el catálogo)` : ''}` : `${created} producto${created === 1 ? '' : 's'} añadido${created === 1 ? '' : 's'} al catálogo`);
 }
+/* ---------- propuesta de compra que llega desde Menús ----------
+   Menús abre Cesta con #menus=<json> (tras «#», no pasa por el servidor):
+   { de: 'Menús', vuelta: url, items: [{ n: 'Pechuga de pollo', q: 1, p: ['Pollo al curry'] }] }.
+   Los productos quedan en amarillo en el catálogo: tocar quita/pone, «Apuntar» los pasa a la lista. */
+function readPropHash() {
+  const hm = location.hash.match(/[#&]menus=([^&]*)/); if (!hm) return false;
+  let d = null; try { d = JSON.parse(decodeURIComponent(hm[1])); } catch (_) {}
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!d || !Array.isArray(d.items) || !d.items.length) return false;
+  LS.set('prop', { de: String(d.de || 'Menús').slice(0, 30), vuelta: /^https?:\/\//.test(d.vuelta || '') ? d.vuelta : '', items: d.items.slice(0, 200).map(i => ({ n: String(i.n || '').slice(0, 60), q: Math.max(1, Math.min(20, Number(i.q) || 1)), p: (Array.isArray(i.p) ? i.p : []).map(String).slice(0, 8) })).filter(i => i.n.trim()) });
+  return true;
+}
+function propBuild() {
+  const raw = LS.get('prop', null), f = F(); if (!raw || !f) return;
+  if (raw.state) { const st0 = raw.state; delete raw.state; S.prop = { de: raw.de, vuelta: raw.vuelta, by: st0.by || {}, nuevos: st0.nuevos || [], saved: raw }; Object.keys(S.prop.by).forEach(k => { if (!prodOf(k)) delete S.prop.by[k]; }); return; }
+  const by = {}, nuevos = [];
+  raw.items.forEach(i => {
+    const m = V.match(i.n, f.productos);
+    const p = m.exact || (m.options.length ? m.options[0] : null);
+    if (p) {
+      const o = by[p.id] || (by[p.id] = { pid: p.id, qty: 0, on: !inList(p.id), platos: [], guess: !m.exact, names: [] });
+      o.qty += i.q; i.p.forEach(x => { if (!o.platos.includes(x)) o.platos.push(x); }); o.names.push(i.n);
+    } else {
+      const k = V.key ? V.key(i.n) : i.n.toLowerCase();
+      let o = nuevos.find(x => (V.key ? V.key(x.name) : x.name.toLowerCase()) === k);
+      if (!o) { const c = V.classify(i.n, cats(), f.productos); o = { name: cap(i.n), qty: 0, on: true, platos: [], cat: c.cat ? c.cat.id : '' }; nuevos.push(o); }
+      o.qty += i.q; i.p.forEach(x => { if (!o.platos.includes(x)) o.platos.push(x); });
+    }
+  });
+  // por defecto 1 unidad: la cantidad de una receta (gramos) no es la de la compra
+  Object.values(by).forEach(o => { o.qty = 1; });
+  nuevos.forEach(o => { o.qty = 1; });
+  S.prop = { de: raw.de, vuelta: raw.vuelta, by, nuevos, saved: raw };
+  propSave();
+}
+function propSave() { if (S.prop) LS.set('prop', Object.assign({}, S.prop.saved, { state: { by: S.prop.by, nuevos: S.prop.nuevos } })); }
+function propOf(pid) { return S.prop && S.prop.by[pid]; }
+function propCount() { return S.prop ? Object.values(S.prop.by).filter(o => o.on).length + S.prop.nuevos.filter(o => o.on).length : 0; }
+function vPropBar() {
+  if (!S.prop) return '';
+  const n = propCount(), ya = Object.values(S.prop.by).filter(o => inList(o.pid)).length;
+  return `<div class="propbar"><div class="pt">🍽 <b>Compra propuesta desde ${esc(S.prop.de)}</b><span>Lo que está en amarillo es lo que hace falta. Toca un producto para quitarlo o volver a ponerlo.${ya ? ` ${ya} ya ${ya === 1 ? 'estaba' : 'estaban'} en la lista.` : ''}</span></div>
+    <div class="row">${S.prop.vuelta ? `<a class="btn ghost" href="${esc(S.prop.vuelta)}">‹ ${esc(S.prop.de)}</a>` : ''}<span style="flex:1"></span><button class="btn ghost" data-act="propNo">Descartar</button><button class="btn pri" data-act="propOk"${n ? '' : ' disabled'}>✓ Apuntar ${n}</button></div></div>`;
+}
+function vPropNew() {
+  if (!S.prop || !S.prop.nuevos.length) return '';
+  return `<div class="frame" style="--c:var(--hi)"><span class="frame-t">No están en el catálogo</span><div class="bricks">${S.prop.nuevos.map((o, i) => `<button class="b${o.on ? ' dic' : ' dicno'}" data-act="propNew" data-v="${i}" title="${esc(o.platos.join(', '))}">${esc(o.name)}<span class="pl">${o.on ? '✓' : '+'}</span></button>`).join('')}</div></div>`;
+}
+function propEnd() { S.prop = null; LS.del('prop'); render(true); }
+function propApply() {
+  if (!S.prop) return;
+  const items = [];
+  Object.values(S.prop.by).forEach(o => { if (o.on && prodOf(o.pid)) items.push({ name: prodOf(o.pid).nombre, qty: o.qty, personaId: '', superId: '', skip: false, pid: o.pid, options: [], isNew: false, cat: '', guess: false, known: true }); });
+  S.prop.nuevos.forEach(o => { if (o.on) items.push({ name: o.name, qty: o.qty, personaId: '', superId: '', skip: false, pid: '', options: [], isNew: true, cat: o.cat, guess: !!o.cat }); });
+  S.prop = null; LS.del('prop');
+  if (!items.length) { render(true); return; }
+  S.sheet = { type: 'voz', mode: 'lista', step: 'review', text: '', items };
+  render(true);
+  if (!items.some(vozNeeds)) vozApply();
+}
 let rec = null;
 function stopRec() { if (rec) { try { rec.stop(); } catch (_) {} rec = null; } if (S.sheet) S.sheet.listening = false; }
 function startRec() {
@@ -925,6 +989,8 @@ document.addEventListener('click', e => {
     const p = f.productos.find(x => x.id === pb.dataset.pid); if (!p) return;
     // En Organizar, tocar un producto (sin arrastrarlo) permite cambiarle el nombre
     if (S.editCat) { S.sheet = { type: 'rename', k: 'productos', id: p.id, nombre: p.nombre }; renderOverlay(); return; }
+    // Propuesta de Menús: tocar un producto en amarillo lo quita (o lo vuelve a poner)
+    const pr = propOf(p.id); if (pr) { pr.on = !pr.on; propSave(); render(true); return; }
     // Doble toque: si ya estaba marcado, lo desmarca; si no, abre persona/súper/cantidad
     if (tapT && tapId === p.id && (inList(p.id) ? can('desmarcar') : can('pop'))) { clearTimeout(tapT); tapT = null; if (inList(p.id)) { doOp({ op: 'removeItem', productoId: p.id }); toast(`${p.nombre} desmarcado`); } else openItemPop(p); return; }
     if (tapT) { clearTimeout(tapT); tapT = null; const q = f.productos.find(x => x.id === tapId); if (q) addOne(q); }
@@ -1120,6 +1186,9 @@ document.addEventListener('click', e => {
     case 'vozNew': { const o = S.sheet.items[Number(el.dataset.i)]; o.pid = ''; o.isNew = true; renderOverlay(); break; }
     case 'vozCat': { const o = S.sheet.items[Number(el.dataset.i)]; o.cat = v; o.guess = false; renderOverlay(); break; }
     case 'vozOk': vozApply(); break;
+    case 'propNew': { const o = S.prop && S.prop.nuevos[Number(v)]; if (o) { o.on = !o.on; propSave(); render(true); } break; }
+    case 'propNo': propEnd(); toast('Propuesta descartada'); break;
+    case 'propOk': propApply(); break;
     case 'clasificar': clasificar(); break;
     case 'superMove': doOp({ op: 'swapSupers', a: el.dataset.id, b: el.dataset.o }); break;
     case 'buyAll': {
